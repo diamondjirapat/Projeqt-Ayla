@@ -371,6 +371,21 @@ async def apply_session_volume(player: Any, default_volume: int) -> int:
     return vol
 
 
+def node_for_client(client) -> Optional[lava_lyra.Node]:
+    """Return the node created by ``client``, preferring an available one.
+
+    lava_lyra's NodePool is class-level, so every bot client in this process
+    shares it, and ``Player`` defaults to ``NodePool.get_node()``, which may
+    pick another bot's node. Nodelink then joins voice as the wrong bot user
+    and Discord rejects the session (close code 4006).
+    """
+    own = [n for n in lava_lyra.NodePool._nodes.values() if getattr(n, '_bot', None) is client]
+    available = [n for n in own if getattr(n, '_available', False)]
+    if available or own:
+        return (available or own)[0]
+    return None
+
+
 class CustomPlayer(lava_lyra.Player):
     """
     Custom player using our standalone CustomQueue with lava-lyra.
@@ -383,6 +398,8 @@ class CustomPlayer(lava_lyra.Player):
         *,
         node: lava_lyra.Node | None = None,
     ):
+        if node is None:
+            node = node_for_client(client)
         super().__init__(client, channel, node=node)
 
         self.queue: CustomQueue = CustomQueue()
