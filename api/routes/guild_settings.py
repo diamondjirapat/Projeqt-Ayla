@@ -6,6 +6,7 @@ from fastapi import FastAPI, Body, HTTPException, Header, Query
 from api.dependencies.guild_settings import GuildSettingsDependencies
 from api.dependencies.validation import validate_dependencies
 from config import Config
+from database.guild_cache import guild_read_scope
 from services.social_runtime import social_runtime
 from services.social_alerts import (
     SOCIAL_ALERT_EVENTS,
@@ -135,16 +136,38 @@ def register_routes(
                 'text_channels': visible_text_channels(),
             }
 
-        default_vol = await services.guild_model.get_default_volume(guild_id)
-        music_chan = await services.guild_model.get_music_channel(guild_id)
-        music_msg = await services.guild_model.get_music_message(guild_id)
-        level_chan = await services.guild_model.get_level_channel(guild_id)
-
         from utils.prefix_manager import prefix_manager
 
-        prefix = await prefix_manager.get_guild_prefix(guild_id) or prefix_manager.default_prefix
-
-        db_guild = await services.guild_model.get_guild(guild_id)
+        # Every getter below reads the same guild document; the read scope collapses them into one
+        # database round trip, and gathering keeps them from queueing behind each other.
+        model = services.guild_model
+        with guild_read_scope():
+            (
+                default_vol,
+                music_chan,
+                music_msg,
+                level_chan,
+                guild_prefix,
+                db_guild,
+                leveling_on,
+                level_alert_cfg,
+                autoplay_on,
+                autoplay_state,
+                twenty_four_seven_on,
+            ) = await asyncio.gather(
+                model.get_default_volume(guild_id),
+                model.get_music_channel(guild_id),
+                model.get_music_message(guild_id),
+                model.get_level_channel(guild_id),
+                prefix_manager.get_guild_prefix(guild_id),
+                model.get_guild(guild_id),
+                model.is_leveling_enabled(guild_id),
+                model.get_level_alert_config(guild_id),
+                model.get_autoplay_enabled(guild_id),
+                model.get_autoplay_settings(guild_id),
+                model.get_247_enabled(guild_id),
+            )
+        prefix = guild_prefix or prefix_manager.default_prefix
         locale = db_guild.get('locale', 'en') if db_guild else 'en'
         auto_role_id = db_guild.get('auto_role_id') if db_guild else None
 
@@ -222,6 +245,19 @@ def register_routes(
                 discovered_channels[msg_id_str] = msg.channel.id
             return serialize_message_embed(msg)
 
+        stored_stream_alerts = db_guild.get('stream_alerts') if db_guild else None
+        stored_social_alerts = db_guild.get('social_alerts') if db_guild else None
+        if stored_social_alerts is None:
+            social_alerts = _social_alerts_from_legacy(stored_stream_alerts)
+        else:
+            social_alerts = _normalize_social_alerts(stored_social_alerts)
+        stream_alerts = _legacy_stream_alerts_from_social(social_alerts)
+        if stored_social_alerts is None and stored_stream_alerts is not None:
+            stream_alerts = _normalize_stream_alerts(stored_stream_alerts)
+
+        # Social-alert status is a database read; let it run while reaction-role messages are fetched from Discord.
+        social_runtime_task = asyncio.create_task(social_runtime(guild_id, social_alerts))
+
         discovered_channels: dict[str, int] = {}
         if reaction_roles:
             tasks = [fetch_message_embed(guild, msg_id) for msg_id in reaction_roles.keys()]
@@ -247,27 +283,11 @@ def register_routes(
                     stored_embed.setdefault(key, value)
                 reaction_role_titles[msg_id] = stored_embed.get('title') or 'Reaction Roles'
 
-        leveling_on = await services.guild_model.is_leveling_enabled(guild_id)
-        level_alert_cfg = await services.guild_model.get_level_alert_config(guild_id)
         if level_alert_cfg.get('channel_id'):
             level_alert_cfg['channel_id'] = str(level_alert_cfg['channel_id'])
         else:
             level_alert_cfg['channel_id'] = str(level_chan) if level_chan else None
         level_alert_cfg['leveling_enabled'] = leveling_on
-
-        stored_stream_alerts = db_guild.get('stream_alerts') if db_guild else None
-        stored_social_alerts = db_guild.get('social_alerts') if db_guild else None
-        if stored_social_alerts is None:
-            social_alerts = _social_alerts_from_legacy(stored_stream_alerts)
-        else:
-            social_alerts = _normalize_social_alerts(stored_social_alerts)
-        stream_alerts = _legacy_stream_alerts_from_social(social_alerts)
-        if stored_social_alerts is None and stored_stream_alerts is not None:
-            stream_alerts = _normalize_stream_alerts(stored_stream_alerts)
-
-        autoplay_on = await services.guild_model.get_autoplay_enabled(guild_id)
-        autoplay_state = await services.guild_model.get_autoplay_settings(guild_id)
-        twenty_four_seven_on = await services.guild_model.get_247_enabled(guild_id)
 
         return {
             'guild_id': str(guild_id),
@@ -294,7 +314,7 @@ def register_routes(
             'level_alert_config': level_alert_cfg,
             'stream_alerts': stream_alerts,
             'social_alerts': social_alerts,
-            'social_alerts_runtime': await social_runtime(guild_id, social_alerts),
+            'social_alerts_runtime': await social_runtime_task,
             'locale': locale,
             'auto_role_id': str(auto_role_id) if auto_role_id else None,
             'text_channels': channels,

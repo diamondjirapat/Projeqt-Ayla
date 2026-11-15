@@ -208,9 +208,7 @@ class FeatureCompletionRoutes(unittest.TestCase):
         self.assertIsNone(kwargs['actor_snapshot'])
 
         self.save.reset_mock()
-        response = self.client.patch(
-            '/internal/guild/moderation/cases/1', headers=self.headers, json={'guild_id': 123, 'internal_note': 'Same note'}
-        )
+        response = self.client.patch('/internal/guild/moderation/cases/1', headers=self.headers, json={'guild_id': 123, 'internal_note': 'Same note'})
         self.assertEqual(response.status_code, 200)
         self.save.assert_not_awaited()
 
@@ -236,10 +234,7 @@ class FeatureCompletionRoutes(unittest.TestCase):
     def test_delegated_capabilities_include_server_in_picker_and_dashboard_access(self):
         self.stack.enter_context(patch.object(internal_api, 'get_all_guilds', return_value=[self.guild]))
 
-        async def capability(_user, _guild, cap):
-            return cap == 'manage_tickets'
-
-        self.permission.side_effect = capability
+        self.stack.enter_context(patch.object(internal_api, 'get_user_guild_capabilities', AsyncMock(return_value=['manage_tickets'])))
         response = self.client.get('/internal/guilds/manageable', headers=self.headers)
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()[0]['capabilities'], ['manage_tickets'])
@@ -248,7 +243,7 @@ class FeatureCompletionRoutes(unittest.TestCase):
 
     def test_no_capabilities_do_not_expose_server(self):
         self.stack.enter_context(patch.object(internal_api, 'get_all_guilds', return_value=[self.guild]))
-        self.permission.return_value = False
+        self.stack.enter_context(patch.object(internal_api, 'get_user_guild_capabilities', AsyncMock(return_value=[])))
         self.assertEqual(self.client.get('/internal/guilds/manageable', headers=self.headers).json(), [])
 
     def test_cleanup_is_bounded_to_target_member_and_records_count(self):

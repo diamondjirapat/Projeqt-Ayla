@@ -8,6 +8,7 @@ from api.dependencies.validation import validate_dependencies
 from config import Config
 from utils.greetings import normalize_greetings
 from utils.web_validation import parse_integer as _parse_integer
+import asyncio
 import discord
 import logging
 from utils.permissions import CAPABILITIES
@@ -37,11 +38,8 @@ def register_routes(
         is_admin = int(user_id) in Config.OWNER_IDS
         if not is_admin:
             for guild in services.get_all_guilds():
-                for cap in CAPABILITIES:
-                    if await services.check_user_guild_capability(user_id, guild.id, cap):
-                        is_admin = True
-                        break
-                if is_admin:
+                if await services.get_user_guild_capabilities(user_id, guild.id):
+                    is_admin = True
                     break
         return {'is_admin': is_admin}
 
@@ -52,9 +50,21 @@ def register_routes(
         services = provide()
         is_admin = int(user_id) in Config.OWNER_IDS
 
+        guilds = services.get_all_guilds()
+        if is_admin:
+            all_capabilities = [sorted(CAPABILITIES)] * len(guilds)
+        else:
+            # Resolve guilds concurrently (bounded, since uncached members cost a REST call each).
+            limit = asyncio.Semaphore(10)
+
+            async def capabilities_for(guild: discord.Guild) -> list[str]:
+                async with limit:
+                    return await services.get_user_guild_capabilities(user_id, guild.id)
+
+            all_capabilities = await asyncio.gather(*(capabilities_for(guild) for guild in guilds))
+
         manageable = []
-        for guild in services.get_all_guilds():
-            capabilities = sorted(CAPABILITIES) if is_admin else [cap for cap in sorted(CAPABILITIES) if await services.check_user_guild_capability(user_id, guild.id, cap)]
+        for guild, capabilities in zip(guilds, all_capabilities):
             if capabilities:
                 icon_url = ''
                 if guild.icon:

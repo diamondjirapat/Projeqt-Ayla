@@ -289,6 +289,35 @@ async def check_user_guild_capability(user_id: int, guild_id: int, capability: s
     return False
 
 
+async def get_user_guild_capabilities(user_id: int, guild_id: int) -> list[str]:
+    """Every capability the user holds in a guild, sorted.
+
+    Same rules as ``check_user_guild_capability`` but resolves the member and loads role grants once,
+    instead of once per capability (each of which may cost a REST call and a database query).
+    """
+    try:
+        uid = int(user_id)
+    except (ValueError, TypeError):
+        return []
+    if uid in Config.OWNER_IDS:
+        return sorted(CAPABILITIES)
+    if not bot_instance:
+        return []
+    for b in getattr(bot_instance, 'all_bots', [bot_instance]):
+        guild = b.get_guild(guild_id)
+        if not guild:
+            continue
+        member = await _resolve_member(guild, guild_id, uid)
+        if not member:
+            continue
+        native = {cap for cap in CAPABILITIES if has_capability(member, cap)}
+        if native == CAPABILITIES:
+            return sorted(native)
+        grants = await guild_permission_model.get_role_grants(guild_id)
+        return sorted(cap for cap in CAPABILITIES if cap in native or has_capability(member, cap, grants))
+    return []
+
+
 async def check_user_guild_permission(user_id: int, guild_id: int) -> bool:
     return await check_user_guild_capability(user_id, guild_id, 'edit_configuration')
 
@@ -591,7 +620,7 @@ def provide_guild_dependencies() -> GuildDependencies:
         _find_guild=_find_guild,
         _guild_preview_context=_guild_preview_context,
         check_user_guild_permission=check_user_guild_permission,
-        check_user_guild_capability=check_user_guild_capability,
+        get_user_guild_capabilities=get_user_guild_capabilities,
         get_all_guilds=get_all_guilds,
         guild_model=guild_model,
     )
