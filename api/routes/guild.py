@@ -9,7 +9,10 @@ from config import Config
 from utils.greetings import normalize_greetings
 from utils.web_validation import parse_integer as _parse_integer
 import discord
+import logging
 from utils.permissions import CAPABILITIES
+
+logger = logging.getLogger(__name__)
 
 
 def register_routes(
@@ -135,8 +138,8 @@ def register_routes(
         data: dict = Body(...),
     ):
         services = provide()
-        guild_id = int(data.get('guild_id'))
-        channel_id = int(data.get('channel_id'))
+        guild_id = _parse_integer(data.get('guild_id'), 'guild_id', minimum=1)
+        channel_id = _parse_integer(data.get('channel_id'), 'channel_id', minimum=1)
 
         can_edit = await services.check_user_guild_permission(user_id, guild_id)
         if not can_edit:
@@ -147,18 +150,34 @@ def register_routes(
             raise HTTPException(status_code=404, detail='Guild not found')
 
         channel = guild.get_channel(channel_id)
-        if not channel:
-            raise HTTPException(status_code=404, detail='Channel not found')
+        if channel is None or not isinstance(channel, discord.TextChannel):
+            raise HTTPException(status_code=400, detail='channel_id must identify a text channel in this server.')
 
-        title = data.get('title') or 'Reaction Roles'
-        description = data.get('description') or 'React to this message to get your roles!'
+        # The editor may only post where they could post themselves.
+        member = guild.get_member(int(user_id))
+        if member is None and int(user_id) not in Config.OWNER_IDS:
+            raise HTTPException(status_code=403, detail='You are not a member of this server.')
+        if member is not None:
+            permissions = channel.permissions_for(member)
+            if not (permissions.view_channel and permissions.send_messages):
+                raise HTTPException(status_code=403, detail='You cannot send messages in that channel.')
+
+        title = str(data.get('title') or '').strip() or 'Reaction Roles'
+        description = str(data.get('description') or '').strip() or 'React to this message to get your roles!'
+        if len(title) > 256:
+            raise HTTPException(status_code=400, detail='title must be 256 characters or fewer.')
+        if len(description) > 4096:
+            raise HTTPException(status_code=400, detail='description must be 4096 characters or fewer.')
 
         embed = discord.Embed(title=title, description=description, color=discord.Color.blue())
         try:
             msg = await channel.send(embed=embed)
-            return {'message_id': str(msg.id)}
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=f'Failed to send message: {e}')
+        except discord.Forbidden:
+            raise HTTPException(status_code=403, detail='The bot cannot send messages in that channel.') from None
+        except discord.HTTPException:
+            logger.exception('Reaction-role message could not be sent in guild %s', guild_id)
+            raise HTTPException(status_code=502, detail='Discord rejected the message. Try again.') from None
+        return {'message_id': str(msg.id), 'channel_id': str(channel.id)}
 
     return {
         'internal_check_admin': internal_check_admin,

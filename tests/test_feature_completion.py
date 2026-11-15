@@ -183,6 +183,37 @@ class FeatureCompletionRoutes(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.guild.unban.assert_awaited_once()
 
+    def test_changed_staff_note_credits_the_editor(self):
+        self.case['internal_note'] = 'Old note'
+        response = self.client.patch(
+            '/internal/guild/moderation/cases/1',
+            headers=self.headers,
+            json={'guild_id': 123, 'reason': 'Spam', 'internal_note': 'New note'},
+        )
+        self.assertEqual(response.status_code, 200)
+        args, kwargs = self.save.await_args
+        self.assertEqual(args[3]['internal_note'], 'New note')
+        self.assertEqual(kwargs['actor_snapshot'], {'user_id': '9', 'username': 'Moderator', 'display_name': 'Moderator'})
+
+    def test_unchanged_staff_note_keeps_its_original_author(self):
+        self.case['internal_note'] = 'Same note'
+        response = self.client.patch(
+            '/internal/guild/moderation/cases/1',
+            headers=self.headers,
+            json={'guild_id': 123, 'reason': 'Edited reason', 'internal_note': 'Same note'},
+        )
+        self.assertEqual(response.status_code, 200)
+        args, kwargs = self.save.await_args
+        self.assertNotIn('internal_note', args[3])
+        self.assertIsNone(kwargs['actor_snapshot'])
+
+        self.save.reset_mock()
+        response = self.client.patch(
+            '/internal/guild/moderation/cases/1', headers=self.headers, json={'guild_id': 123, 'internal_note': 'Same note'}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.save.assert_not_awaited()
+
     def test_unban_accepts_a_banned_user_outside_the_member_list(self):
         user = SimpleNamespace(id=7, name='Former member', display_name='Former member')
         self.guild.fetch_ban = AsyncMock(return_value=SimpleNamespace(user=user))

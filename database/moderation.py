@@ -68,6 +68,11 @@ class ModerationCaseModel(BaseModel):
             'moderator_snapshot': redact_sensitive(moderator_snapshot or {}),
             'reason': str(reason or '')[:1024],
             'internal_note': str(internal_note or '')[:4096],
+            # Who wrote the staff note, kept apart from the case moderator because a note can be edited later.
+            'internal_note_author': (
+                {'user_id': str(int(moderator_user_id)), **redact_sensitive(moderator_snapshot or {})} if internal_note else None
+            ),
+            'internal_note_updated_at': now if internal_note else None,
             'duration_seconds': int(duration_seconds) if duration_seconds is not None else None,
             'expires_at': expires_at,
             'evidence': [str(item)[:2048] for item in (evidence or [])[:20]],
@@ -137,11 +142,22 @@ class ModerationCaseModel(BaseModel):
         changes: Dict[str, Any],
         *,
         revision_action: str = 'update',
+        actor_snapshot: Optional[Dict[str, Any]] = None,
     ) -> bool:
         allowed = {'reason', 'internal_note', 'evidence', 'status', 'expires_at', 'duration_seconds', 'points'}
         update = {key: value for key, value in changes.items() if key in allowed}
         if not update:
             return False
+        note_fields: Dict[str, Any] = {}
+        if 'internal_note' in update:
+            update['internal_note'] = str(update['internal_note'] or '')[:4096]
+            has_note = bool(update['internal_note'])
+            note_fields = {
+                'internal_note_author': (
+                    {'user_id': str(int(actor_id)), **redact_sensitive(actor_snapshot or {})} if has_note else None
+                ),
+                'internal_note_updated_at': datetime.now(UTC) if has_note else None,
+            }
         if 'status' in update and update['status'] not in self.STATUSES:
             raise ValueError(f'Unsupported moderation case status: {update["status"]}')
         revision = {
@@ -152,7 +168,7 @@ class ModerationCaseModel(BaseModel):
         }
         result = await self.collection.update_one(
             {'guild_id': int(guild_id), 'case_id': int(case_id)},
-            {'$set': {**update, 'updated_at': datetime.now(UTC)}, '$push': {'revisions': revision}},
+            {'$set': {**update, **note_fields, 'updated_at': datetime.now(UTC)}, '$push': {'revisions': revision}},
         )
         return result.modified_count > 0
 

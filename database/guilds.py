@@ -455,8 +455,9 @@ class GuildModel(BaseModel):
 
         # These fields are rendered as text (Discord embeds / web preview);
         # never allow raw HTML to be stored, so the dashboard cannot become
-        # a stored-XSS vector.
-        html_tag_pattern = re.compile(r'<[^>]*>')
+        # a stored-XSS vector. Discord's own markup (custom emoji, mentions,
+        # timestamps) is not HTML and must survive.
+        html_tag_pattern = re.compile(r'<(?!(?:@[!&]?\d+|#\d+|a?:\w{2,32}:\d+|t:-?\d+(?::[tTdDfFR])?)>)[^>]*>')
         for str_key in ('title', 'description', 'color', 'image_url', 'thumbnail_url', 'footer_text', 'footer_url'):
             current[str_key] = html_tag_pattern.sub('', str(current.get(str_key) or '')).strip()
 

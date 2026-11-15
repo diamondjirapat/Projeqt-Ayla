@@ -15,7 +15,10 @@ DEFAULT_TIMEOUT_MINUTES = 30
 # Discord caps member timeouts at 28 days.
 MAX_TIMEOUT_MINUTES = 28 * 24 * 60
 MAX_EXEMPT_ROLES = 25
-TRAP_PLACEHOLDERS = ('{server}', '{channel}', '{penalty}', '{duration}')
+TRAP_PLACEHOLDERS = ('{server}', '{channel}', '{duration}')
+# Earlier default warning. It used ``{penalty}``, which renders in the server locale and broke the
+# English sentence around it, so stored copies of it are upgraded to the current default.
+_LEGACY_DEFAULT_DESCRIPTION = 'This channel is a trap for spam bots and compromised accounts.\n\n**Any message sent here is deleted immediately and the sender is {penalty}.**\n\nIf you are a real member of {server}, please do not type here.'
 
 _HEX_COLOR_PATTERN = re.compile(r'^#[0-9a-f]{6}$', re.IGNORECASE)
 _HTML_TAG_PATTERN = re.compile(r'<[^>]*>')
@@ -24,7 +27,7 @@ _DISCORD_TOKEN_PATTERN = re.compile(r'<(?:@!?|@&|#)[0-9]+>|<a?:[A-Za-z0-9_]+:[0-
 _DEFAULT_EMBED: Dict[str, Any] = {
     'content': '',
     'title': '⚠️ Do not send messages in this channel',
-    'description': ('This channel is a trap for spam bots and compromised accounts.\n\n**Any message sent here is deleted immediately and the sender is {penalty}.**\n\nIf you are a real member of {server}, please do not type here.'),
+    'description': ('This channel is a trap for spam bots and compromised accounts.\n\n**Any message sent here is deleted immediately, and the sender will be timed out, kicked, or banned.**\n\nIf you are a real member of {server}, please do not type here.'),
     'color': '#ef4444',
     'image_url': '',
     'thumbnail_url': '',
@@ -85,6 +88,8 @@ def normalize_trap_embed(raw: Any) -> Dict[str, Any]:
     for key, limit in _EMBED_LIMITS.items():
         if key in source:
             embed[key] = _clean(source[key], limit)
+    if embed['description'] == _LEGACY_DEFAULT_DESCRIPTION:
+        embed['description'] = _DEFAULT_EMBED['description']
     color = str(source.get('color') or embed['color']).strip()
     embed['color'] = color.lower() if _HEX_COLOR_PATTERN.fullmatch(color) else _DEFAULT_EMBED['color']
     raw_author = source.get('author') if isinstance(source.get('author'), dict) else {}

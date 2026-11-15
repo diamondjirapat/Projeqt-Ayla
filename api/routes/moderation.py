@@ -381,6 +381,8 @@ def register_routes(
         result['total'] = len(result['items'])
         for case in result['items']:
             case.pop('internal_note', None)
+            case.pop('internal_note_author', None)
+            case.pop('internal_note_updated_at', None)
             case.pop('revisions', None)
             case.pop('moderator_snapshot', None)
             case.pop('moderator_user_id', None)
@@ -408,9 +410,19 @@ def register_routes(
             changes['points'] = _parse_integer(changes['points'], 'points', minimum=0, maximum=100)
         if not changes:
             raise HTTPException(status_code=400, detail='No supported case changes were provided.')
+        # The dashboard re-sends the note on every edit; only a real change should credit a new note author.
+        if 'internal_note' in changes and str(changes['internal_note'] or '')[:4096] == str(existing.get('internal_note') or ''):
+            changes.pop('internal_note')
+            if not changes:
+                return {'success': True, 'case': _serialize_api_value(existing)}
+        actor_snapshot = None
+        if 'internal_note' in changes:
+            guild = services._find_guild(guild_id)
+            actor = guild.get_member(user_id) if guild is not None else None
+            actor_snapshot = services._discord_user_snapshot(actor) if actor is not None else None
         if changes.get('status') == 'revoked' and existing.get('status') == 'active':
             await reverse_sanction(services, guild_id, user_id, existing, str(changes.get('reason') or 'Case revoked'))
-        updated = await services.moderation_case_model.update_case(guild_id, case_id, user_id, changes)
+        updated = await services.moderation_case_model.update_case(guild_id, case_id, user_id, changes, actor_snapshot=actor_snapshot)
         if not updated:
             raise HTTPException(status_code=409, detail='Moderation case was not changed.')
         if 'evidence' in changes:
