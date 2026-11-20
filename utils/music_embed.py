@@ -333,9 +333,22 @@ def normalize_http_url(url: str) -> str:
     return ''
 
 
-def get_default_music_embed_config() -> Dict[str, Any]:
+def get_default_music_embed_config(locale: str = 'en') -> Dict[str, Any]:
     """Return a deepcopy of the default music embed appearance configuration."""
-    return deepcopy(_DEFAULT_CONFIG)
+    cfg = deepcopy(_DEFAULT_CONFIG)
+    if locale and locale != 'en':
+        from utils.i18n import i18n
+
+        t_footer = i18n.get_text('music.embed_defaults.now_playing_footer', locale)
+        t_title = i18n.get_text('music.embed_defaults.idle_title', locale)
+        t_desc = i18n.get_text('music.embed_defaults.idle_description', locale)
+        if t_footer != 'music.embed_defaults.now_playing_footer':
+            cfg['now_playing']['footer_text'] = t_footer
+        if t_title != 'music.embed_defaults.idle_title':
+            cfg['idle']['title'] = t_title
+        if t_desc != 'music.embed_defaults.idle_description':
+            cfg['idle']['description'] = t_desc
+    return cfg
 
 
 def get_default_music_channel_embed_config() -> Dict[str, Any]:
@@ -422,17 +435,26 @@ def _normalize_pane(raw: Any, default_pane: Dict[str, Any]) -> Dict[str, Any]:
     return pane
 
 
-def normalize_music_embed_config(raw_config: Any) -> Dict[str, Any]:
+def normalize_music_embed_config(raw_config: Any, locale: str = 'en') -> Dict[str, Any]:
     """Normalize raw music embed appearance configuration against limits and schemas."""
-    default = get_default_music_embed_config()
+    default = get_default_music_embed_config(locale=locale)
     if not isinstance(raw_config, dict):
         return default
 
     # Note: legacy configs may still carry an `enabled` flag from when the
     # custom embed was opt-in; it is ignored now that custom embeds always apply.
+    now_playing = _normalize_pane(raw_config.get('now_playing'), default['now_playing'])
+    idle = _normalize_pane(raw_config.get('idle'), default['idle'])
+    if locale and locale != 'en':
+        if now_playing.get('footer_text') == _DEFAULT_CONFIG['now_playing']['footer_text']:
+            now_playing['footer_text'] = default['now_playing']['footer_text']
+        if idle.get('title') == _DEFAULT_CONFIG['idle']['title']:
+            idle['title'] = default['idle']['title']
+        if idle.get('description') == _DEFAULT_CONFIG['idle']['description']:
+            idle['description'] = default['idle']['description']
     return {
-        'now_playing': _normalize_pane(raw_config.get('now_playing'), default['now_playing']),
-        'idle': _normalize_pane(raw_config.get('idle'), default['idle']),
+        'now_playing': now_playing,
+        'idle': idle,
     }
 
 

@@ -109,7 +109,7 @@ def register_routes(
         if guild is None:
             raise HTTPException(status_code=404, detail='Server not found.')
         grants = await services.guild_permission_model.get_role_grants(guild_id)
-        roles = [{'id': str(role.id), 'name': role.name, 'managed': role.managed, 'position': role.position} for role in sorted(guild.roles, reverse=True)]
+        roles = [{'id': str(role.id), 'name': role.name, 'managed': role.managed, 'position': role.position, 'color': role.color.value} for role in sorted(guild.roles, reverse=True)]
         return {
             'guild_id': str(guild_id),
             'capabilities': sorted(CAPABILITIES),

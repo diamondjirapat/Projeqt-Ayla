@@ -168,9 +168,11 @@ def parse_duration(duration_str: str) -> Optional[timedelta]:
 class GiveawayView(discord.ui.View):
     """Persistent interactive view for entering and leaving a giveaway."""
 
-    def __init__(self, message_id: Optional[int] = None):
+    def __init__(self, message_id: Optional[int] = None, locale: Optional[str] = None):
         super().__init__(timeout=None)
         self.message_id = message_id
+        if locale:
+            self.enter_button.label = i18n.get_text('giveaway.button_enter', locale)
 
     @discord.ui.button(
         label='🎉 Enter Giveaway',
@@ -222,7 +224,7 @@ class GiveawayView(discord.ui.View):
                 msg = await i18n.t(interaction, 'giveaway.left_success', prize=fresh_giveaway.get('prize', 'Prize'))
                 await interaction.response.send_message(msg, ephemeral=True)
             else:
-                msg = await i18n.t(interaction, 'giveaway.error', error='Please try again.')
+                msg = await i18n.t(interaction, 'giveaway.try_again')
                 await interaction.response.send_message(msg, ephemeral=True)
                 return
 
@@ -325,10 +327,10 @@ class Giveaway(commands.Cog):
         }
 
         if ended:
-            title = await i18n.t(ctx_or_interaction, 'giveaway.ended_title')
+            title = await i18n.t(ctx_or_interaction, 'giveaway.ended_title', static_embed=True)
             color = discord.Color.dark_grey()
         else:
-            title_template = embed_config.get('title') or extra_data.get('title') or await i18n.t(ctx_or_interaction, 'giveaway.title')
+            title_template = embed_config.get('title') or extra_data.get('title') or await i18n.t(ctx_or_interaction, 'giveaway.title', static_embed=True)
             title = render_giveaway_template(title_template, placeholder_values)
             raw_color = embed_config.get('color', DEFAULT_GIVEAWAY_EMBED_COLOR)
             color = discord.Color(int(raw_color.removeprefix('#'), 16))
@@ -355,10 +357,10 @@ class Giveaway(commands.Cog):
         if image_url.startswith(('http://', 'https://')):
             embed.set_image(url=image_url)
 
-        ends_label = await i18n.t(ctx_or_interaction, 'giveaway.ends_at')
-        hosted_label = await i18n.t(ctx_or_interaction, 'giveaway.hosted_by')
-        winners_label = await i18n.t(ctx_or_interaction, 'giveaway.winners_label')
-        entries_label = await i18n.t(ctx_or_interaction, 'giveaway.entries_label')
+        ends_label = await i18n.t(ctx_or_interaction, 'giveaway.ends_at', static_embed=True)
+        hosted_label = await i18n.t(ctx_or_interaction, 'giveaway.hosted_by', static_embed=True)
+        winners_label = await i18n.t(ctx_or_interaction, 'giveaway.winners_label', static_embed=True)
+        entries_label = await i18n.t(ctx_or_interaction, 'giveaway.entries_label', static_embed=True)
 
         if ended:
             mention_chunks = _chunk_winner_mentions(winners)
@@ -367,12 +369,13 @@ class Giveaway(commands.Cog):
                     # Continuation chunks share the label so winners stay grouped.
                     embed.add_field(name=winners_label if index == 0 else '\u200b', value=chunk, inline=False)
             else:
-                no_entries_text = await i18n.t(ctx_or_interaction, 'giveaway.no_entries')
+                no_entries_text = await i18n.t(ctx_or_interaction, 'giveaway.no_entries', static_embed=True)
                 embed.add_field(name=winners_label, value=no_entries_text, inline=False)
             embed.add_field(name=hosted_label, value=f'<@{host_id}>', inline=True)
             embed.add_field(name=entries_label, value=f'{entry_count}', inline=True)
+            ended_footer = await i18n.t(ctx_or_interaction, 'giveaway.footer_ended', static_embed=True, entries=entry_count)
             embed.set_footer(
-                text=f'Ended • {entry_count} entries',
+                text=ended_footer,
                 icon_url=footer_icon_url if footer_icon_url.startswith(('http://', 'https://')) else None,
             )
         else:
@@ -380,8 +383,9 @@ class Giveaway(commands.Cog):
             embed.add_field(name=hosted_label, value=f'<@{host_id}>', inline=True)
             embed.add_field(name=winners_label, value=f'**{winners_count}**', inline=True)
             embed.add_field(name=entries_label, value=f'**{entry_count}**', inline=True)
+            active_footer = await i18n.t(ctx_or_interaction, 'giveaway.footer_active', static_embed=True, entries=entry_count)
             footer_text = render_giveaway_template(
-                embed_config.get('footer') or f'Ends at • {entry_count} entries',
+                embed_config.get('footer') or active_footer,
                 placeholder_values,
             )[:2048]
             embed.set_footer(
@@ -557,7 +561,8 @@ class Giveaway(commands.Cog):
         }
 
         embed = await self.build_giveaway_embed(dummy_giveaway, ctx)
-        view = GiveawayView()
+        guild_locale = await i18n.get_guild_locale(ctx.guild.id) or 'en'
+        view = GiveawayView(locale=guild_locale)
 
         msg = await ctx.send(embed=embed, view=view)
         view.message_id = msg.id
@@ -579,7 +584,7 @@ class Giveaway(commands.Cog):
                 await msg.delete()
             except Exception:
                 pass
-            err = await i18n.t(ctx, 'giveaway.error', error='Could not save the giveaway. Please try again.')
+            err = await i18n.t(ctx, 'giveaway.save_failed')
             await ctx.send(err)
 
     @giveaway_group.command(name='end')

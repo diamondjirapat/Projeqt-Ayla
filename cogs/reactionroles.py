@@ -110,7 +110,8 @@ class ReactionRolesCog(commands.Cog):
                 if isinstance(stored_inline, dict):
                     inline_settings = stored_inline.get(str(message_id), {}) or {}
 
-            title = 'Reaction Roles'
+            guild_locale = (guild_data.get('locale') if guild_data else None) or await i18n.get_guild_locale(guild_id) or 'en'
+            title = i18n.get_text('reactionrole.defaults.title', guild_locale)
             custom_description = None
             image_url = None
             thumbnail_url = None
@@ -158,7 +159,7 @@ class ReactionRolesCog(commands.Cog):
                 else:
                     embed.add_field(
                         name=emoji,
-                        value=await i18n.t(ctx, 'reactionrole.deleted_role'),
+                        value=await i18n.t(ctx, 'reactionrole.deleted_role', static_embed=True),
                         inline=bool(inline_settings.get(emoji, True)),
                     )
 

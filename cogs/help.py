@@ -77,13 +77,13 @@ class Help(commands.Cog):
         tip_text = await i18n.t(ctx, 'help.tip_text', prefix=ctx.prefix)
         embed.add_field(name=tip_label, value=tip_text, inline=False)
 
-        view = HelpView(ctx, cogs, timeout=30)
+        view = HelpView(ctx, cogs, timeout=30, locale=await i18n.get_locale(ctx))
         message = await ctx.send(embed=embed, view=view)
         view.message = message
 
 
 class HelpView(discord.ui.View):
-    def __init__(self, ctx, cogs, timeout=30):
+    def __init__(self, ctx, cogs, timeout=30, locale: str = 'en'):
         super().__init__(timeout=timeout)
         self.ctx = ctx
         self.cogs = cogs
@@ -95,7 +95,7 @@ class HelpView(discord.ui.View):
             button = CogButton(cog_name, self.cogs[cog_name], row=i // 5)
             self.add_item(button)
 
-        self.add_item(BackButton(row=4))
+        self.add_item(BackButton(row=4, locale=locale))
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         """Only allow the command author to use the buttons"""
@@ -174,8 +174,8 @@ class CogButton(discord.ui.Button):
 
 
 class BackButton(discord.ui.Button):
-    def __init__(self, row=4):
-        super().__init__(label='Back', emoji='⬅️', style=discord.ButtonStyle.secondary, row=row)
+    def __init__(self, row=4, locale: str = 'en'):
+        super().__init__(label=i18n.get_text('help.back_button', locale), emoji='⬅️', style=discord.ButtonStyle.secondary, row=row)
 
     async def callback(self, interaction: discord.Interaction):
         """Go back to the main help menu"""

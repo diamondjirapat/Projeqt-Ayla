@@ -32,8 +32,19 @@ def _image_text_layer(
     }
 
 
-def _default_image_card(kind: str) -> Dict[str, Any]:
+def _default_image_card(kind: str, locale: str = 'en') -> Dict[str, Any]:
     is_welcome = kind == 'welcome'
+    title_text = 'WELCOME' if is_welcome else 'GOODBYE'
+    message_text = 'Welcome to {server}' if is_welcome else 'Thanks for being part of {server}'
+    if locale and locale != 'en':
+        from utils.i18n import i18n
+
+        t_title = i18n.get_text(f'greetings.{kind}.card_title', locale)
+        t_msg = i18n.get_text(f'greetings.{kind}.card_message', locale)
+        if t_title != f'greetings.{kind}.card_title':
+            title_text = t_title
+        if t_msg != f'greetings.{kind}.card_message':
+            message_text = t_msg
     return {
         'width': 1200,
         'height': 630,
@@ -55,12 +66,12 @@ def _default_image_card(kind: str) -> Dict[str, Any]:
         ],
         'order': ['text:title', 'text:member', 'text:message', 'image:image-1'],
         'texts': [
-            _image_text_layer('title', 'Title', 'WELCOME' if is_welcome else 'GOODBYE', 28, 76, 800),
+            _image_text_layer('title', 'Title', title_text, 28, 76, 800),
             _image_text_layer('member', 'Member', '{display_name}', 51, 52, 700, '#c084fc'),
             _image_text_layer(
                 'message',
                 'Message',
-                'Welcome to {server}' if is_welcome else 'Thanks for being part of {server}',
+                message_text,
                 72,
                 32,
                 600,
@@ -125,21 +136,37 @@ def _strip_html_tags(value: str) -> str:
     return _HTML_TAG_PATTERN.sub(lambda match: match[0] if _DISCORD_TOKEN_PATTERN.fullmatch(match[0]) else '', value).strip()
 
 
-def get_default_greeting_config(kind: str) -> Dict[str, Any]:
+def get_default_greeting_config(kind: str, locale: str = 'en') -> Dict[str, Any]:
     if kind not in GREETING_KINDS:
         raise ValueError(f'Unsupported greeting kind: {kind}')
     config = deepcopy(_DEFAULTS[kind])
+    if locale and locale != 'en':
+        from utils.i18n import i18n
+
+        t_title = i18n.get_text(f'greetings.{kind}.default_title', locale)
+        t_desc = i18n.get_text(f'greetings.{kind}.default_description', locale)
+        if t_title != f'greetings.{kind}.default_title':
+            config['title'] = t_title
+        if t_desc != f'greetings.{kind}.default_description':
+            config['description'] = t_desc
+        config['image_card'] = _default_image_card(kind, locale=locale)
     # Fresh guilds default to ON (stays silent until a channel is bound).
     config['enabled'] = True
     return config
 
 
-def normalize_greeting_config(kind: str, raw_config: Any) -> Dict[str, Any]:
-    config = get_default_greeting_config(kind)
+def normalize_greeting_config(kind: str, raw_config: Any, locale: str = 'en') -> Dict[str, Any]:
+    config = get_default_greeting_config(kind, locale=locale)
+    en_defaults = _DEFAULTS[kind]
     if isinstance(raw_config, dict):
         for key in config:
             if key in raw_config:
                 config[key] = raw_config[key]
+        if locale and locale != 'en':
+            if raw_config.get('title') == en_defaults['title']:
+                config['title'] = get_default_greeting_config(kind, locale=locale)['title']
+            if raw_config.get('description') == en_defaults['description']:
+                config['description'] = get_default_greeting_config(kind, locale=locale)['description']
 
     config['enabled'] = bool(config.get('enabled', True))
 
@@ -178,7 +205,7 @@ def normalize_greeting_config(kind: str, raw_config: Any) -> Dict[str, Any]:
 
     image_card = config.get('image_card')
     if not isinstance(image_card, dict):
-        image_card = _default_image_card(kind)
+        image_card = _default_image_card(kind, locale=locale)
     visual = normalize_level_alert_visual({'mode': config.get('mode'), 'image_card': image_card})
     config['mode'] = visual['mode']
     config['image_card'] = visual['image_card']
@@ -193,9 +220,9 @@ def normalize_greeting_config(kind: str, raw_config: Any) -> Dict[str, Any]:
     return config
 
 
-def normalize_greetings(raw_greetings: Any) -> Dict[str, Dict[str, Any]]:
+def normalize_greetings(raw_greetings: Any, locale: str = 'en') -> Dict[str, Dict[str, Any]]:
     source = raw_greetings if isinstance(raw_greetings, dict) else {}
-    return {kind: normalize_greeting_config(kind, source.get(kind)) for kind in GREETING_KINDS}
+    return {kind: normalize_greeting_config(kind, source.get(kind), locale=locale) for kind in GREETING_KINDS}
 
 
 def render_greeting_template(template: str, values: Mapping[str, str]) -> str:

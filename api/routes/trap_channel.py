@@ -10,6 +10,7 @@ from api.dependencies.trap_channel import TrapChannelDependencies
 from api.dependencies.validation import validate_dependencies
 from config import Config
 from services.trap_channel import missing_permissions, publish_warning
+from utils.i18n import i18n
 from utils.trap_channel import (
     MAX_TIMEOUT_MINUTES,
     TRAP_ACTIONS,
@@ -45,12 +46,15 @@ def register_routes(
         if guild is None:
             raise HTTPException(status_code=404, detail='Server not found.')
 
+        i18n_svc = getattr(services, 'i18n', i18n)
+        guild_locale = await i18n_svc.get_guild_locale(guild_id) or 'en'
         config = await services.guild_model.get_trap_channel_config(guild_id)
         bot_top_role = guild.me.top_role if guild.me else None
         return {
             'guild_id': str(guild_id),
             'guild_name': guild.name,
             'guild_icon_url': str(guild.icon.url) if guild.icon else '',
+            'locale': guild_locale,
             'preview_context': services._guild_preview_context(guild, {'id': user_id, 'username': str(user_id)}),
             'can_edit': True,
             'text_channels': [{'id': str(channel.id), 'name': channel.name} for channel in guild.text_channels],

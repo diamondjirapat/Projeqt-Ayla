@@ -21,13 +21,15 @@ class TicketPanelModel(BaseModel):
         super().__init__('ticket_panels')
 
     async def create_panel(self, guild_id: int, actor_user_id: int, config: Dict[str, Any]) -> Dict[str, Any]:
+        from utils.i18n import i18n
         from utils.tickets import normalize_ticket_panel
 
+        locale = await i18n.get_guild_locale(int(guild_id)) or 'en'
         now = datetime.now(UTC)
         panel = {
             'panel_id': secrets.token_hex(10),
             'guild_id': int(guild_id),
-            **normalize_ticket_panel(config),
+            **normalize_ticket_panel(config, locale=locale),
             'channel_id': None,
             'message_id': None,
             'created_by': int(actor_user_id),
@@ -98,6 +100,9 @@ class TicketModel(BaseModel):
         return db_manager.get_collection('ticket_counters')
 
     async def can_open(self, guild_id: int, member_user_id: int, panel: Dict[str, Any]) -> tuple[bool, str]:
+        from utils.i18n import i18n
+
+        locale = await i18n.get_guild_locale(int(guild_id)) or 'en'
         query = {
             'guild_id': int(guild_id),
             'member_user_id': int(member_user_id),
@@ -106,7 +111,7 @@ class TicketModel(BaseModel):
         }
         count = await self.collection.count_documents(query)
         if count >= int(panel.get('max_open_per_member', 1)):
-            return False, 'You already have the maximum number of open tickets for this category.'
+            return False, i18n.get_text('tickets.max_open_reached', locale)
         cooldown = int(panel.get('cooldown_seconds', 0))
         if cooldown:
             recent = await self.collection.find_one(
@@ -119,7 +124,7 @@ class TicketModel(BaseModel):
                 sort=[('created_at', -1)],
             )
             if recent:
-                return False, 'Please wait before opening another ticket in this category.'
+                return False, i18n.get_text('tickets.cooldown_active', locale)
         return True, ''
 
     async def create_ticket(

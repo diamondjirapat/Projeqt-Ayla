@@ -200,9 +200,14 @@ class I18nManager:
         elif isinstance(ctx, commands.Context):
             user = ctx.author
             guild = ctx.guild
+        elif isinstance(ctx, discord.Guild):
+            user = None
+            guild = ctx
         else:
-            user = getattr(ctx, 'author', None)
+            user = getattr(ctx, 'author', None) or getattr(ctx, 'user', None)
             guild = getattr(ctx, 'guild', None)
+            if guild is None and hasattr(ctx, 'id') and hasattr(ctx, 'channels'):
+                guild = ctx
 
         if static_embed:
             if guild:
@@ -262,6 +267,32 @@ class I18nManager:
 
             logger.warning(f'Translation key not found: {key}')
             return key
+
+    async def resolve_guild_locale(self, guild_or_id: Union[int, str, discord.Guild, Any, None]) -> str:
+        """Resolve the server's configured locale first, falling back to default_locale."""
+        guild_id: Optional[int] = None
+        if isinstance(guild_or_id, int):
+            guild_id = guild_or_id
+        elif isinstance(guild_or_id, str) and guild_or_id.isdigit():
+            guild_id = int(guild_or_id)
+        elif guild_or_id is not None:
+            guild_obj = getattr(guild_or_id, 'guild', None) or guild_or_id
+            raw_id = getattr(guild_obj, 'id', None) or getattr(guild_or_id, 'guild_id', None)
+            if isinstance(raw_id, int):
+                guild_id = raw_id
+            elif isinstance(raw_id, str) and raw_id.isdigit():
+                guild_id = int(raw_id)
+
+        if guild_id is not None:
+            locale = await self.get_guild_locale(guild_id)
+            if locale and locale in self.translations:
+                return locale
+        return self.default_locale
+
+    async def get_guild_text(self, guild_or_id: Union[int, str, discord.Guild, Any, None], key: str, **kwargs) -> str:
+        """Get translated text checking the server's configured locale first."""
+        locale = await self.resolve_guild_locale(guild_or_id)
+        return self.get_text(key, locale, **kwargs)
 
     async def t(self, ctx: Union[commands.Context, discord.Interaction, Any], key: str, static_embed: bool = False, **kwargs) -> str:
         """

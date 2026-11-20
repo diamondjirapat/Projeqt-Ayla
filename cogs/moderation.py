@@ -160,7 +160,9 @@ class Moderation(commands.Cog):
         rule = select_crossed_escalation_rule(config, previous_points, current_points)
         if not rule:
             return None
-        reason = f'Automatic escalation after reaching {current_points} active warning points'
+        guild_locale = await i18n.get_guild_locale(ctx.guild.id) or 'en'
+        reason = i18n.get_text('commands.casebook.escalation_reason', guild_locale, points=current_points)
+        note_text = i18n.get_text('commands.casebook.escalated_from_note', guild_locale, case_id=warning_case['case_id'])
         try:
             if rule['action'] == 'timeout':
                 duration = rule['duration_seconds']
@@ -172,7 +174,7 @@ class Moderation(commands.Cog):
                     reason,
                     duration_seconds=duration,
                     expires_at=datetime.now(UTC) + timedelta(seconds=duration),
-                    internal_note=f'Escalated from warning case #{warning_case["case_id"]}',
+                    internal_note=note_text,
                 )
             if rule['action'] == 'kick':
                 await member.kick(reason=reason)
@@ -183,7 +185,7 @@ class Moderation(commands.Cog):
                 rule['action'],
                 member,
                 reason,
-                internal_note=f'Escalated from warning case #{warning_case["case_id"]}',
+                internal_note=note_text,
             )
         except (discord.Forbidden, discord.HTTPException):
             logger.exception('Could not apply warning escalation in guild %s', ctx.guild.id)
@@ -191,27 +193,58 @@ class Moderation(commands.Cog):
             return None
 
     @staticmethod
-    def _case_embed(case: dict[str, Any]) -> discord.Embed:
+    def _case_embed(case: dict[str, Any], locale: str = 'en') -> discord.Embed:
         status_colors = {
             'active': discord.Color.orange(),
             'revoked': discord.Color.green(),
             'expired': discord.Color.dark_grey(),
         }
         embed = discord.Embed(
-            title=f'Moderation Case #{case["case_id"]}',
+            title=i18n.get_text('commands.casebook.case_title', locale, case_id=case['case_id']),
             color=status_colors.get(case.get('status'), discord.Color.blurple()),
         )
         target_id = case.get('target_user_id', 'unknown')
         moderator_id = case.get('moderator_user_id', 'unknown')
-        embed.add_field(name='Action', value=str(case.get('action', 'unknown')).title(), inline=True)
-        embed.add_field(name='Status', value=str(case.get('status', 'unknown')).title(), inline=True)
-        embed.add_field(name='Member', value=f'<@{target_id}> (`{target_id}`)', inline=False)
-        embed.add_field(name='Moderator', value=f'<@{moderator_id}>', inline=True)
-        embed.add_field(name='Reason', value=case.get('reason') or 'No reason provided', inline=False)
+        embed.add_field(
+            name=i18n.get_text('commands.casebook.field_action', locale),
+            value=str(case.get('action', 'unknown')).title(),
+            inline=True,
+        )
+        embed.add_field(
+            name=i18n.get_text('commands.casebook.field_status', locale),
+            value=str(case.get('status', 'unknown')).title(),
+            inline=True,
+        )
+        embed.add_field(
+            name=i18n.get_text('commands.casebook.field_member', locale),
+            value=f'<@{target_id}> (`{target_id}`)',
+            inline=False,
+        )
+        embed.add_field(
+            name=i18n.get_text('commands.casebook.field_moderator', locale),
+            value=f'<@{moderator_id}>',
+            inline=True,
+        )
+        default_no_reason = i18n.get_text('commands.casebook.no_reason', locale)
+        raw_reason = case.get('reason')
+        reason_text = default_no_reason if (not raw_reason or (locale != 'en' and raw_reason == 'No reason provided')) else raw_reason
+        embed.add_field(
+            name=i18n.get_text('commands.casebook.field_reason', locale),
+            value=reason_text,
+            inline=False,
+        )
         if case.get('duration_seconds'):
-            embed.add_field(name='Duration', value=f'{case["duration_seconds"]} seconds', inline=True)
+            embed.add_field(
+                name=i18n.get_text('commands.casebook.field_duration', locale),
+                value=i18n.get_text('commands.casebook.duration_seconds', locale, seconds=case['duration_seconds']),
+                inline=True,
+            )
         if case.get('points'):
-            embed.add_field(name='Warning points', value=str(case['points']), inline=True)
+            embed.add_field(
+                name=i18n.get_text('commands.casebook.field_points', locale),
+                value=str(case['points']),
+                inline=True,
+            )
         return embed
 
     @tasks.loop(minutes=1)
@@ -246,11 +279,12 @@ class Moderation(commands.Cog):
             await ctx.send(await i18n.t(ctx, 'commands.casebook.invalid_points'))
             return
         case = await self._create_case(ctx, 'warn', member, reason, notify=notify, points=points)
+        guild_locale = await i18n.get_guild_locale(ctx.guild.id) or 'en'
         if case:
-            await ctx.send(embed=self._case_embed(case))
+            await ctx.send(embed=self._case_embed(case, locale=guild_locale))
             escalated_case = await self._apply_warning_escalation(ctx, member, case)
             if escalated_case:
-                await ctx.send(embed=self._case_embed(escalated_case))
+                await ctx.send(embed=self._case_embed(escalated_case, locale=guild_locale))
         else:
             await ctx.send(await i18n.t(ctx, 'commands.casebook.persistence_error'))
 
@@ -262,8 +296,9 @@ class Moderation(commands.Cog):
             await ctx.send(await i18n.t(ctx, 'commands.casebook.hierarchy', member=member.display_name))
             return
         case = await self._create_case(ctx, 'note', member, '', notify=False, internal_note=reason)
+        guild_locale = await i18n.get_guild_locale(ctx.guild.id) or 'en'
         if case:
-            await ctx.send(embed=self._case_embed(case))
+            await ctx.send(embed=self._case_embed(case, locale=guild_locale))
         else:
             await ctx.send(await i18n.t(ctx, 'commands.casebook.persistence_error'))
 
@@ -307,8 +342,9 @@ class Moderation(commands.Cog):
             duration_seconds=duration,
             expires_at=datetime.now(UTC) + timedelta(seconds=duration),
         )
+        guild_locale = await i18n.get_guild_locale(ctx.guild.id) or 'en'
         if case:
-            await ctx.send(embed=self._case_embed(case))
+            await ctx.send(embed=self._case_embed(case, locale=guild_locale))
         else:
             await ctx.send(await i18n.t(ctx, 'commands.casebook.persistence_error'))
 
@@ -337,11 +373,12 @@ class Moderation(commands.Cog):
             await ctx.send(await i18n.t(ctx, 'commands.kick.no_permission'))
             return
         except discord.HTTPException:
-            await ctx.send(await i18n.t(ctx, 'commands.kick.error', error='Discord rejected the action'))
+            await ctx.send(await i18n.t(ctx, 'commands.casebook.action_error'))
             return
         case = await self._create_case(ctx, 'kick', member, reason, notify=False)
+        guild_locale = await i18n.get_guild_locale(ctx.guild.id) or 'en'
         if case:
-            await ctx.send(embed=self._case_embed(case))
+            await ctx.send(embed=self._case_embed(case, locale=guild_locale))
         else:
             await ctx.send(await i18n.t(ctx, 'commands.casebook.persistence_error'))
         logger.info('%s kicked by %s for: %s', member, ctx.author, reason)
@@ -371,11 +408,12 @@ class Moderation(commands.Cog):
             await ctx.send(await i18n.t(ctx, 'commands.ban.no_permission'))
             return
         except discord.HTTPException:
-            await ctx.send(await i18n.t(ctx, 'commands.ban.error', error='Discord rejected the action'))
+            await ctx.send(await i18n.t(ctx, 'commands.casebook.action_error'))
             return
         case = await self._create_case(ctx, 'ban', member, reason, notify=False)
+        guild_locale = await i18n.get_guild_locale(ctx.guild.id) or 'en'
         if case:
-            await ctx.send(embed=self._case_embed(case))
+            await ctx.send(embed=self._case_embed(case, locale=guild_locale))
         else:
             await ctx.send(await i18n.t(ctx, 'commands.casebook.persistence_error'))
         logger.info('%s banned by %s for: %s', member, ctx.author, reason)
@@ -396,8 +434,9 @@ class Moderation(commands.Cog):
             await ctx.send(await i18n.t(ctx, 'commands.casebook.action_error'))
             return
         case = await self._create_case(ctx, 'unban', user, reason, notify=False)
+        guild_locale = await i18n.get_guild_locale(ctx.guild.id) or 'en'
         if case:
-            await ctx.send(embed=self._case_embed(case))
+            await ctx.send(embed=self._case_embed(case, locale=guild_locale))
         else:
             await ctx.send(await i18n.t(ctx, 'commands.casebook.persistence_error'))
 
@@ -409,7 +448,8 @@ class Moderation(commands.Cog):
         if not case:
             await ctx.send(await i18n.t(ctx, 'commands.casebook.not_found'))
             return
-        await ctx.send(embed=self._case_embed(case))
+        guild_locale = await i18n.get_guild_locale(ctx.guild.id) or 'en'
+        await ctx.send(embed=self._case_embed(case, locale=guild_locale))
 
     @commands.hybrid_command(name='revoke-case', description='Revoke an active moderation case')
     @commands.has_permissions(moderate_members=True)
@@ -422,6 +462,9 @@ class Moderation(commands.Cog):
         if case.get('status') != 'active':
             await ctx.send(await i18n.t(ctx, 'commands.casebook.already_closed'))
             return
+        guild_locale = await i18n.get_guild_locale(ctx.guild.id) or 'en'
+        if reason == 'Case revoked by moderator' and guild_locale != 'en':
+            reason = i18n.get_text('commands.casebook.default_revoke_reason', guild_locale)
         try:
             await undo_case_action(ctx.guild, ctx.author, case, reason)
         except (PermissionError, ValueError, discord.HTTPException):
@@ -436,7 +479,7 @@ class Moderation(commands.Cog):
         )
         if updated:
             updated_case = await self.case_model.get_case(ctx.guild.id, case_id)
-            await ctx.send(embed=self._case_embed(updated_case or case))
+            await ctx.send(embed=self._case_embed(updated_case or case, locale=guild_locale))
         else:
             await ctx.send(await i18n.t(ctx, 'commands.casebook.persistence_error'))
 

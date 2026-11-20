@@ -7,6 +7,7 @@ import re
 import discord
 
 from services.social_providers import SocialEvent
+from utils.i18n import i18n
 
 COLORS = {'twitch': 0x9146FF, 'youtube': 0xFF0000, 'x': 0x1D9BF0}
 DEFAULT_MESSAGES = {
@@ -16,7 +17,16 @@ DEFAULT_MESSAGES = {
 }
 
 
-def message_payload(entry: dict, event: SocialEvent, marker: str) -> dict:
+def default_message_for_platform(platform: str, locale: str = 'en') -> str:
+    if locale and locale != 'en':
+        key = f'social_alerts.defaults.{platform}'
+        text = i18n.get_text(key, locale)
+        if text != key:
+            return text
+    return DEFAULT_MESSAGES[platform]
+
+
+def message_payload(entry: dict, event: SocialEvent, marker: str, locale: str = 'en') -> dict:
     handle = entry['handle'].strip().lstrip('@')
     values = {
         'streamer': event.creator or handle,
@@ -27,7 +37,11 @@ def message_payload(entry: dict, event: SocialEvent, marker: str) -> dict:
         'game': event.game,
         'url': event.url,
     }
-    template = entry.get('customMessage') or DEFAULT_MESSAGES[entry['platform']]
+    custom_msg = entry.get('customMessage')
+    if not custom_msg or (locale and locale != 'en' and custom_msg == DEFAULT_MESSAGES.get(entry['platform'])):
+        template = default_message_for_platform(entry['platform'], locale)
+    else:
+        template = custom_msg
     # Replace in one pass: creator content cannot inject another template variable.
     content = re.sub(r'\{(streamer|channel|handle|title|text|game|url)\}', lambda match: values[match[1]], template)
     role = str(entry.get('mentionRole') or 'none')
@@ -39,8 +53,13 @@ def message_payload(entry: dict, event: SocialEvent, marker: str) -> dict:
     elif role.isdigit():
         prefix = f'<@&{role}> '
         mentions.roles = [discord.Object(id=int(role))]
+    embed_title = event.title or event.creator or handle
+    if locale and locale != 'en' and event.kind == 'post' and embed_title == f'New post from @{handle}':
+        t_title = i18n.get_text('social_alerts.defaults.x_post_title', locale, streamer=f'@{handle}')
+        if t_title != 'social_alerts.defaults.x_post_title':
+            embed_title = t_title
     embed = discord.Embed(
-        title=(event.title or event.creator or handle)[:256],
+        title=embed_title[:256],
         description=(event.text if event.kind == 'post' else event.game)[:3500],
         url=event.url,
         color=COLORS[entry['platform']],
@@ -79,8 +98,10 @@ async def deliver(state_model, state: dict, pending: dict, entry: dict, bot, cha
     pending['attempt'] = {'marker': marker, 'started_at': datetime.now(UTC).isoformat(), 'bot_id': bot.user.id}
     if not await state_model.update(state, pending=state['pending']):
         return 'lease_lost'
+    guild_id = getattr(getattr(channel, 'guild', None), 'id', None) or state.get('guild_id')
+    locale = (await i18n.get_guild_locale(int(guild_id)) if guild_id else None) or 'en'
     try:
-        await channel.send(**message_payload(entry, event, marker))
+        await channel.send(**message_payload(entry, event, marker, locale=locale))
     except discord.HTTPException as error:
         if 400 <= error.status < 500:
             pending.pop('attempt', None)
