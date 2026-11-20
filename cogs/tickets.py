@@ -11,6 +11,7 @@ from discord.ext import commands, tasks
 from database.connection import db_manager
 from database.models import GuildModuleModel, GuildPermissionModel, TicketModel, TicketPanelModel
 from runtime.bots import is_primary_for_guild
+from utils.i18n import i18n
 from utils.permissions import has_capability, member_has_capability
 from utils.tickets import safe_channel_name
 
@@ -35,8 +36,9 @@ async def _can_publish_ticket_panel(interaction: discord.Interaction) -> bool:
 
 
 class TicketFormModal(discord.ui.Modal):
-    def __init__(self, panel: dict[str, Any]):
-        super().__init__(title=str(panel.get('title') or 'Open ticket')[:45], timeout=900)
+    def __init__(self, panel: dict[str, Any], locale: str = 'en'):
+        default_title = i18n.get_text('tickets.defaults.button_label', locale)
+        super().__init__(title=str(panel.get('title') or default_title)[:45], timeout=900)
         self.panel = panel
         self.inputs: list[tuple[dict[str, Any], discord.ui.TextInput]] = []
         self.upload: Optional[discord.ui.FileUpload] = None
@@ -57,12 +59,13 @@ class TicketFormModal(discord.ui.Modal):
                 min_values=0,
                 max_values=3,
             )
-            self.add_item(discord.ui.Label(text='Optional evidence', component=self.upload))
+            evidence_label = i18n.get_text('tickets.defaults.evidence_label', locale)
+            self.add_item(discord.ui.Label(text=evidence_label, component=self.upload))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         cog = interaction.client.get_cog('Tickets')
         if not isinstance(cog, Tickets):
-            await interaction.response.send_message('The ticket service is unavailable.', ephemeral=True)
+            await interaction.response.send_message(await i18n.t(interaction, 'tickets.service_unavailable'), ephemeral=True)
             return
         answers = [{'question_id': question['id'], 'question': question['label'], 'answer': field.value.strip()} for question, field in self.inputs]
         evidence = [
@@ -78,47 +81,53 @@ class TicketFormModal(discord.ui.Modal):
 
 
 class TicketPanelView(discord.ui.View):
-    def __init__(self, panel: Optional[dict[str, Any]] = None):
+    def __init__(self, panel: Optional[dict[str, Any]] = None, locale: str = 'en'):
         super().__init__(timeout=None)
         if panel:
             button = next(item for item in self.children if getattr(item, 'custom_id', None) == 'ticket:create')
-            button.label = panel.get('button_label') or 'Open ticket'
+            default_btn = i18n.get_text('tickets.defaults.button_label', locale)
+            button.label = panel.get('button_label') or default_btn
             button.emoji = panel.get('button_emoji') or '🎫'
 
     @discord.ui.button(label='Open ticket', emoji='🎫', style=discord.ButtonStyle.primary, custom_id='ticket:create')
     async def create_ticket(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         if not interaction.guild or not interaction.message:
-            await interaction.response.send_message('Tickets can only be opened in a server.', ephemeral=True)
+            await interaction.response.send_message(await i18n.t(interaction, 'tickets.server_only'), ephemeral=True)
             return
         if not await GuildModuleModel().is_enabled(interaction.guild.id, 'tickets', default=True):
-            await interaction.response.send_message('The ticket module is disabled.', ephemeral=True)
+            await interaction.response.send_message(await i18n.t(interaction, 'tickets.module_disabled'), ephemeral=True)
             return
         panel = await TicketPanelModel().get_by_message(interaction.guild.id, interaction.message.id)
         if not panel:
-            await interaction.response.send_message('This ticket panel is no longer active.', ephemeral=True)
+            await interaction.response.send_message(await i18n.t(interaction, 'tickets.panel_inactive'), ephemeral=True)
             return
         allowed, reason = await TicketModel().can_open(interaction.guild.id, interaction.user.id, panel)
         if not allowed:
             await interaction.response.send_message(reason, ephemeral=True)
             return
         if panel.get('questions') or panel.get('evidence_enabled'):
-            await interaction.response.send_modal(TicketFormModal(panel))
+            guild_locale = await i18n.get_guild_locale(interaction.guild.id) or 'en'
+            await interaction.response.send_modal(TicketFormModal(panel, locale=guild_locale))
             return
         cog = interaction.client.get_cog('Tickets')
         if isinstance(cog, Tickets):
             await cog.create_from_interaction(interaction, panel, [], [])
         else:
-            await interaction.response.send_message('The ticket service is unavailable.', ephemeral=True)
+            await interaction.response.send_message(await i18n.t(interaction, 'tickets.service_unavailable'), ephemeral=True)
 
 
 class TicketControlView(discord.ui.View):
-    def __init__(self):
+    def __init__(self, locale: str = 'en'):
         super().__init__(timeout=None)
+        if locale and locale != 'en':
+            self.claim.label = i18n.get_text('tickets.button_claim', locale)
+            self.close.label = i18n.get_text('tickets.button_close', locale)
+            self.reopen.label = i18n.get_text('tickets.button_reopen', locale)
 
     async def _cog(self, interaction: discord.Interaction) -> Optional['Tickets']:
         cog = interaction.client.get_cog('Tickets')
         if not isinstance(cog, Tickets):
-            await interaction.response.send_message('The ticket service is unavailable.', ephemeral=True)
+            await interaction.response.send_message(await i18n.t(interaction, 'tickets.service_unavailable'), ephemeral=True)
             return None
         return cog
 
@@ -157,16 +166,19 @@ class TicketRatingView(discord.ui.View):
     async def _rating_callback(self, interaction: discord.Interaction) -> None:
         rating = int(str(interaction.data.get('custom_id', '')).rsplit(':', 1)[-1])
         if not interaction.message:
-            await interaction.response.send_message('This rating request is invalid.', ephemeral=True)
+            await interaction.response.send_message(await i18n.t(interaction, 'tickets.invalid_rating'), ephemeral=True)
             return
         saved = await TicketModel().rate_ticket(interaction.message.id, interaction.user.id, rating)
         if not saved:
             await interaction.response.send_message(
-                'This ticket was already rated or does not belong to you.',
+                await i18n.t(interaction, 'tickets.already_rated'),
                 ephemeral=True,
             )
             return
-        await interaction.response.edit_message(content=f'Thank you for rating this ticket {rating}/5.', view=None)
+        await interaction.response.edit_message(
+            content=await i18n.t(interaction, 'tickets.rating_thanks', rating=rating),
+            view=None,
+        )
 
 
 class Tickets(commands.Cog):
@@ -204,7 +216,7 @@ class Tickets(commands.Cog):
         evidence: list[dict[str, Any]],
     ) -> None:
         if not interaction.guild or not isinstance(interaction.user, discord.Member):
-            await interaction.response.send_message('Tickets can only be opened in a server.', ephemeral=True)
+            await interaction.response.send_message(await i18n.t(interaction, 'tickets.server_only'), ephemeral=True)
             return
         allowed, reason = await self.ticket_model.can_open(interaction.guild.id, interaction.user.id, panel)
         if not allowed:
@@ -212,6 +224,7 @@ class Tickets(commands.Cog):
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
         guild = interaction.guild
+        guild_locale = await i18n.get_guild_locale(guild.id) or 'en'
         bot_member = guild.me
         overwrites: dict[Any, discord.PermissionOverwrite] = {
             guild.default_role: discord.PermissionOverwrite(view_channel=False),
@@ -261,7 +274,7 @@ class Tickets(commands.Cog):
             ),
             category=category,
             overwrites=overwrites,
-            topic='Ayla managed support ticket',
+            topic=i18n.get_text('tickets.channel_topic', guild_locale),
             reason=f'Ticket opened by {interaction.user} ({interaction.user.id})',
         )
         try:
@@ -283,36 +296,52 @@ class Tickets(commands.Cog):
                 '' if panel.get('anonymous') else interaction.user.name,
             ),
         )
+        cat_name = panel.get('category_name') or i18n.get_text('tickets.defaults.category_name', guild_locale)
         embed = discord.Embed(
-            title=f'Ticket #{ticket["ticket_id"]} · {panel.get("category_name", "Support")}',
-            description=('A staff member will respond here.' if not panel.get('anonymous') else 'Anonymous report received.'),
+            title=i18n.get_text('tickets.embed_title', guild_locale, ticket_number=ticket['ticket_id'], category=cat_name),
+            description=(
+                i18n.get_text('tickets.embed_desc_normal', guild_locale)
+                if not panel.get('anonymous')
+                else i18n.get_text('tickets.embed_desc_anon', guild_locale)
+            ),
             color=discord.Color.blurple(),
         )
         if not panel.get('anonymous'):
-            embed.add_field(name='Member', value=interaction.user.mention, inline=False)
+            embed.add_field(
+                name=i18n.get_text('tickets.field_member', guild_locale),
+                value=interaction.user.mention,
+                inline=False,
+            )
         for answer in answers:
             embed.add_field(name=answer['question'][:256], value=answer['answer'][:1024] or '—', inline=False)
         if evidence:
-            embed.add_field(name='Evidence', value='\n'.join(item['url'] for item in evidence)[:1024], inline=False)
-        await channel.send(embed=embed, view=TicketControlView())
+            embed.add_field(
+                name=i18n.get_text('tickets.field_evidence', guild_locale),
+                value='\n'.join(item['url'] for item in evidence)[:1024],
+                inline=False,
+            )
+        await channel.send(embed=embed, view=TicketControlView(locale=guild_locale))
         await self.ticket_model.record_event(guild.id, ticket['ticket_id'], 'created', interaction.user.id)
         if panel.get('anonymous'):
             await interaction.followup.send(
-                f'Your anonymous report was submitted as ticket #{ticket["ticket_id"]}. Your identity is restricted.',
+                await i18n.t(interaction, 'tickets.anon_submitted', ticket_number=ticket['ticket_id']),
                 ephemeral=True,
             )
         else:
-            await interaction.followup.send(f'Your ticket is ready: {channel.mention}', ephemeral=True)
+            await interaction.followup.send(
+                await i18n.t(interaction, 'tickets.ticket_ready', channel=channel.mention),
+                ephemeral=True,
+            )
 
     async def control_action(self, interaction: discord.Interaction, action: str) -> None:
         if not interaction.guild or not interaction.channel:
             return
         ticket = await self.ticket_model.get_by_channel(interaction.guild.id, interaction.channel.id)
         if not ticket:
-            await interaction.response.send_message('This channel is not an Ayla ticket.', ephemeral=True)
+            await interaction.response.send_message(await i18n.t(interaction, 'tickets.not_ticket_channel'), ephemeral=True)
             return
         if not await self._staff_allowed(interaction, ticket):
-            await interaction.response.send_message('You do not have permission to manage tickets.', ephemeral=True)
+            await interaction.response.send_message(await i18n.t(interaction, 'tickets.no_permission'), ephemeral=True)
             return
         if action == 'claim':
             await self.ticket_model.update_ticket(
@@ -326,13 +355,15 @@ class Tickets(commands.Cog):
                 'claimed',
                 interaction.user.id,
             )
-            await interaction.response.send_message(f'{interaction.user.mention} claimed this ticket.')
+            await interaction.response.send_message(
+                await i18n.t(interaction, 'tickets.claimed_by', static_embed=True, staff=interaction.user.mention)
+            )
             return
         if action == 'close':
             await interaction.response.defer()
             closed = await self.close_ticket(interaction.guild, ticket, interaction.user.id)
             if not closed:
-                await interaction.followup.send('This ticket is already closed.', ephemeral=True)
+                await interaction.followup.send(await i18n.t(interaction, 'tickets.already_closed'), ephemeral=True)
             return
         if action == 'reopen':
             reopened = await self.ticket_model.reopen_ticket(
@@ -341,7 +372,7 @@ class Tickets(commands.Cog):
                 interaction.user.id,
             )
             if not reopened:
-                await interaction.response.send_message('Only closed tickets can be reopened.', ephemeral=True)
+                await interaction.response.send_message(await i18n.t(interaction, 'tickets.only_closed_reopen'), ephemeral=True)
                 return
             if not ticket.get('anonymous') and interaction.guild.get_member(ticket['member_user_id']):
                 await interaction.channel.set_permissions(
@@ -357,7 +388,9 @@ class Tickets(commands.Cog):
                 'reopened',
                 interaction.user.id,
             )
-            await interaction.response.send_message(f'Ticket #{ticket["ticket_id"]} reopened.')
+            await interaction.response.send_message(
+                await i18n.t(interaction, 'tickets.reopened_msg', static_embed=True, ticket_number=ticket['ticket_id'])
+            )
 
     async def close_ticket(
         self,
@@ -418,12 +451,13 @@ class Tickets(commands.Cog):
         await self.ticket_model.update_ticket(guild.id, ticket['ticket_id'], {'transcript': transcript_ref})
         closed['transcript'] = transcript_ref
         await self.ticket_model.record_event(guild.id, ticket['ticket_id'], 'closed', actor_user_id)
+        guild_locale = await i18n.get_guild_locale(guild.id) or 'en'
         if isinstance(channel, discord.TextChannel):
             member = guild.get_member(ticket['member_user_id'])
             if member and not ticket.get('anonymous'):
                 await channel.set_permissions(member, view_channel=True, send_messages=False, read_message_history=True)
             await channel.send(
-                f'Ticket #{ticket["ticket_id"]} closed. The transcript is available to authorized staff.',
+                i18n.get_text('tickets.closed_msg', guild_locale, ticket_number=ticket['ticket_id']),
             )
         user = self.bot.get_user(ticket['member_user_id'])
         if user is None:
@@ -433,8 +467,9 @@ class Tickets(commands.Cog):
                 user = None
         if user:
             try:
+                user_locale = await i18n.get_user_locale(user.id) or guild_locale
                 rating_message = await user.send(
-                    f'How was your support experience for ticket #{ticket["ticket_id"]}?',
+                    i18n.get_text('tickets.rating_prompt', user_locale, ticket_number=ticket['ticket_id']),
                     view=TicketRatingView(),
                 )
                 await self.ticket_model.update_ticket(
@@ -487,15 +522,19 @@ class Tickets(commands.Cog):
     ) -> None:
         if not interaction.guild:
             return
+        guild_locale = await i18n.get_guild_locale(interaction.guild.id) or 'en'
         panel = await self.panel_model.create_panel(
             interaction.guild.id,
             interaction.user.id,
             {'name': title, 'title': title, 'category_name': category, 'anonymous': anonymous},
         )
         embed = discord.Embed(title=panel['title'], description=panel['description'], color=discord.Color.blurple())
-        message = await channel.send(embed=embed, view=TicketPanelView(panel))
+        message = await channel.send(embed=embed, view=TicketPanelView(panel, locale=guild_locale))
         await self.panel_model.bind_message(interaction.guild.id, panel['panel_id'], channel.id, message.id)
-        await interaction.response.send_message(f'Ticket panel published in {channel.mention}.', ephemeral=True)
+        await interaction.response.send_message(
+            await i18n.t(interaction, 'tickets.panel_published', channel=channel.mention),
+            ephemeral=True,
+        )
 
     @ticket.command(name='priority', description='Set this ticket priority')
     @app_commands.choices(
@@ -516,7 +555,7 @@ class Tickets(commands.Cog):
         ticket = await self.ticket_model.get_by_channel(interaction.guild.id, interaction.channel.id)
         panel = await self._panel_for_ticket(ticket) if ticket else None
         if not panel or not await self._is_staff_member(member, panel):
-            await interaction.response.send_message('The assignee must be a ticket staff member.', ephemeral=True)
+            await interaction.response.send_message(await i18n.t(interaction, 'tickets.invalid_assignee'), ephemeral=True)
             return
         await self._simple_staff_update(interaction, {'assigned_staff_id': member.id}, 'transferred')
 
@@ -526,11 +565,11 @@ class Tickets(commands.Cog):
             return
         ticket = await self.ticket_model.get_by_channel(interaction.guild.id, interaction.channel.id)
         if not ticket or not await self._staff_allowed(interaction, ticket):
-            await interaction.response.send_message('You do not have permission to manage this ticket.', ephemeral=True)
+            await interaction.response.send_message(await i18n.t(interaction, 'tickets.no_permission'), ephemeral=True)
             return
         await interaction.channel.edit(name=safe_channel_name(ticket['ticket_id'], name))
         await self.ticket_model.record_event(interaction.guild.id, ticket['ticket_id'], 'renamed', interaction.user.id)
-        await interaction.response.send_message('Ticket channel renamed.', ephemeral=True)
+        await interaction.response.send_message(await i18n.t(interaction, 'tickets.channel_renamed'), ephemeral=True)
 
     @ticket.command(name='add-member', description='Add a member to this ticket')
     async def add_member_command(self, interaction: discord.Interaction, member: discord.Member) -> None:
@@ -546,11 +585,11 @@ class Tickets(commands.Cog):
             return
         ticket = await self.ticket_model.get_by_channel(interaction.guild.id, interaction.channel.id)
         if not ticket or not await self._staff_allowed(interaction, ticket):
-            await interaction.response.send_message('You do not have permission to manage this ticket.', ephemeral=True)
+            await interaction.response.send_message(await i18n.t(interaction, 'tickets.no_permission'), ephemeral=True)
             return
         await self.ticket_model.add_note(interaction.guild.id, ticket['ticket_id'], interaction.user.id, note)
         await interaction.response.send_message(
-            'Private note saved. It is only visible in the staff dashboard.',
+            await i18n.t(interaction, 'tickets.note_saved'),
             ephemeral=True,
         )
 
@@ -560,10 +599,10 @@ class Tickets(commands.Cog):
             return
         ticket = await self.ticket_model.get_by_channel(interaction.guild.id, interaction.channel.id)
         if not ticket or ticket.get('status') != 'closed' or not await self._staff_allowed(interaction, ticket):
-            await interaction.response.send_message('Only authorized staff can delete a closed ticket.', ephemeral=True)
+            await interaction.response.send_message(await i18n.t(interaction, 'tickets.only_staff_delete'), ephemeral=True)
             return
         await interaction.response.send_message(
-            'Deleting this channel; the protected transcript remains available.',
+            await i18n.t(interaction, 'tickets.deleting_channel'),
             ephemeral=True,
         )
         await self.ticket_model.update_ticket(interaction.guild.id, ticket['ticket_id'], {'status': 'deleted'})
@@ -580,7 +619,7 @@ class Tickets(commands.Cog):
             return
         ticket = await self.ticket_model.get_by_channel(interaction.guild.id, interaction.channel.id)
         if not ticket or not await self._staff_allowed(interaction, ticket):
-            await interaction.response.send_message('You do not have permission to manage this ticket.', ephemeral=True)
+            await interaction.response.send_message(await i18n.t(interaction, 'tickets.no_permission'), ephemeral=True)
             return
         await self.ticket_model.update_ticket(interaction.guild.id, ticket['ticket_id'], values)
         await self.ticket_model.record_event(
@@ -590,14 +629,14 @@ class Tickets(commands.Cog):
             interaction.user.id,
             values,
         )
-        await interaction.response.send_message('Ticket updated.', ephemeral=True)
+        await interaction.response.send_message(await i18n.t(interaction, 'tickets.ticket_updated'), ephemeral=True)
 
     async def _change_member(self, interaction: discord.Interaction, member: discord.Member, *, add: bool) -> None:
         if not interaction.guild or not isinstance(interaction.channel, discord.TextChannel):
             return
         ticket = await self.ticket_model.get_by_channel(interaction.guild.id, interaction.channel.id)
         if not ticket or not await self._staff_allowed(interaction, ticket):
-            await interaction.response.send_message('You do not have permission to manage this ticket.', ephemeral=True)
+            await interaction.response.send_message(await i18n.t(interaction, 'tickets.no_permission'), ephemeral=True)
             return
         participants = {int(value) for value in ticket.get('participant_user_ids', [])}
         if add:
@@ -623,7 +662,7 @@ class Tickets(commands.Cog):
             interaction.user.id,
             {'member_user_id': member.id},
         )
-        await interaction.response.send_message('Ticket member access updated.', ephemeral=True)
+        await interaction.response.send_message(await i18n.t(interaction, 'tickets.member_access_updated'), ephemeral=True)
 
     @tasks.loop(minutes=5)
     async def inactivity_worker(self) -> None:
@@ -657,7 +696,8 @@ class Tickets(commands.Cog):
                     {'$set': {'reminder_sent_at': now}},
                 )
                 if claimed.modified_count and isinstance(channel, discord.TextChannel):
-                    await channel.send('This ticket is inactive and will close automatically if there is no response.')
+                    guild_locale = await i18n.get_guild_locale(ticket['guild_id']) or 'en'
+                    await channel.send(i18n.get_text('tickets.inactivity_reminder', guild_locale))
 
     @inactivity_worker.before_loop
     async def before_inactivity_worker(self) -> None:

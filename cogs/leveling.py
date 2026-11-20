@@ -356,7 +356,7 @@ class Leveling(commands.Cog):
         """View leveling rank card for yourself or another member."""
         target = member or ctx.author
         guild_id = ctx.guild.id if ctx.guild else 0
-        guild_name = ctx.guild.name if ctx.guild else 'Direct Messages'
+        guild_name = ctx.guild.name if ctx.guild else await i18n.t(ctx, 'commands.rank.direct_messages')
 
         stats = await self.level_model.get_user_stats(guild_id, target.id)
 
@@ -412,7 +412,7 @@ class Leveling(commands.Cog):
     async def leaderboard_command(self, ctx: commands.Context, scope: Literal['server', 'global'] = 'server', page: int = 1):
         """View server or global leveling leaderboard."""
         guild_id = ctx.guild.id if ctx.guild else 0
-        guild_name = ctx.guild.name if ctx.guild else 'Global'
+        guild_name = ctx.guild.name if ctx.guild else await i18n.t(ctx, 'commands.leaderboard.global_name')
 
         embed, total_pages = await self.build_leaderboard_embed(guild_id, guild_name, scope, page)
         locale = await i18n.get_locale(ctx)
@@ -693,7 +693,7 @@ class Leveling(commands.Cog):
             await ctx.send(msg)
         else:
             logger.error(f'Levelchannel command error: {error}')
-            await ctx.send(f'❌ An error occurred: {error}')
+            await ctx.send(await i18n.t(ctx, 'commands.levelchannel.error_generic', error=str(error)))
 
 
 async def setup(bot):

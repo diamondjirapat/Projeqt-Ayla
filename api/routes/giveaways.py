@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from services.serialization import _serialize_giveaway
 from services.giveaway_creation import create_giveaway_safely
 from database.giveaways import is_giveaway_closed
+from utils.i18n import i18n
 from utils.web_validation import parse_integer as _parse_integer
 import logging
 
@@ -202,7 +203,10 @@ def register_routes(
         }
 
         embed = await cog.build_giveaway_embed(dummy_giveaway, channel)
+        guild_locale = await i18n.get_guild_locale(guild_id) or 'en'
         view = services.create_giveaway_view()
+        if hasattr(view, 'enter_button'):
+            view.enter_button.label = i18n.get_text('giveaway.button_enter', guild_locale)
 
         giveaway_doc = await create_giveaway_safely(
             channel,
@@ -296,8 +300,15 @@ def register_routes(
                         ended_embed = await cog.build_giveaway_embed(giveaway, channel, ended=True, winners=new_winners)
                         await orig_msg.edit(embed=ended_embed)
                         winner_mentions = ', '.join(f'<@{w}>' for w in new_winners)
+                        reroll_msg = await i18n.t(
+                            channel,
+                            'giveaway.reroll_success',
+                            static_embed=True,
+                            winners=winner_mentions,
+                            prize=giveaway.get('prize', 'Prize'),
+                        )
                         await channel.send(
-                            f'Giveaway Rerolled! New winner(s): {winner_mentions} for **{giveaway.get("prize", "Prize")}**!',
+                            reroll_msg,
                             reference=orig_msg.to_reference(fail_if_not_exists=False),
                         )
                 except Exception as e:

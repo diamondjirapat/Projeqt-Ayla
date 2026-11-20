@@ -7,6 +7,7 @@ from api.dependencies.tickets import TicketsDependencies
 from api.dependencies.validation import validate_dependencies
 from datetime import UTC, datetime, timedelta
 from services.serialization import _serialize_api_value, _serialize_ticket
+from utils.i18n import i18n
 from utils.permissions import has_capability
 from utils.tickets import TICKET_PRIORITIES, render_transcript, safe_channel_name
 from utils.web_validation import parse_integer as _parse_integer
@@ -65,6 +66,7 @@ def register_routes(
         result['channels'] = [{'id': str(channel.id), 'name': channel.name} for channel in guild.text_channels]
         result['categories'] = [{'id': str(channel.id), 'name': channel.name} for channel in guild.categories]
         result['can_view_restricted_identity'] = reveal_identity
+        result['locale'] = await i18n.get_guild_locale(guild_id) or 'en'
         return result
 
     @app.get('/internal/guild/tickets/{ticket_id}')
@@ -159,9 +161,13 @@ def register_routes(
             raise HTTPException(status_code=404, detail='Ticket panel not found.')
         if not isinstance(channel, discord.TextChannel):
             raise HTTPException(status_code=400, detail='The publishing channel does not belong to this server.')
-        embed = discord.Embed(title=panel['title'], description=panel['description'], color=discord.Color.blurple())
+        guild_locale = await i18n.get_guild_locale(guild_id) or 'en'
+        from utils.tickets import normalize_ticket_panel
+
+        localized_panel = {**panel, **normalize_ticket_panel(panel, locale=guild_locale)}
+        embed = discord.Embed(title=localized_panel['title'], description=localized_panel['description'], color=discord.Color.blurple())
         try:
-            message = await channel.send(embed=embed, view=services.create_ticket_panel_view(panel))
+            message = await channel.send(embed=embed, view=services.create_ticket_panel_view(localized_panel))
         except discord.Forbidden as exc:
             raise HTTPException(status_code=403, detail='Ayla cannot publish in that channel.') from exc
         await services.ticket_panel_model.bind_message(guild_id, panel_id, channel.id, message.id)

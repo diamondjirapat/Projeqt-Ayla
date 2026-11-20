@@ -49,7 +49,7 @@ def placeholder_values(guild: discord.Guild, channel: Any, config: Mapping[str, 
 
 async def build_warning(guild: discord.Guild, channel: Any, config: Mapping[str, Any]) -> tuple[str, discord.Embed]:
     locale = await i18n.get_guild_locale(guild.id) or i18n.default_locale
-    parts = render_trap_embed_parts(config, placeholder_values(guild, channel, config, locale))
+    parts = render_trap_embed_parts(config, placeholder_values(guild, channel, config, locale), locale=locale)
     embed = discord.Embed(
         title=parts['title'] or None,
         description=parts['description'] or None,

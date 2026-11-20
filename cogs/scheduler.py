@@ -37,11 +37,17 @@ def render_scheduler_template(template: str, values: Dict[str, str]) -> str:
     return rendered
 
 
-def build_scheduler_embed(item: Dict[str, Any], guild_name: str = '', channel_name: str = '') -> discord.Embed:
+def build_scheduler_embed(
+    item: Dict[str, Any],
+    guild_name: str = '',
+    channel_name: str = '',
+    locale: str = 'en',
+) -> discord.Embed:
     """Construct the announcement embed for a scheduled item."""
     embed_config = normalize_scheduler_embed(item.get('embed'))
     values = {'server': guild_name, 'channel': f'#{channel_name}' if channel_name else '', 'date': ''}
-    title_source = item.get('title') or embed_config.get('title') or '📢 Announcement'
+    default_title = i18n.get_text('scheduler.defaults.announcement_title', locale)
+    title_source = item.get('title') or embed_config.get('title') or default_title
     title = render_scheduler_template(title_source, values)
     description_source = embed_config.get('description') or item.get('content', '')
     description = render_scheduler_template(description_source, values)
@@ -180,8 +186,10 @@ class Scheduler(commands.Cog):
         if event_end_at <= starts_at:
             event_end_at = starts_at + timedelta(hours=1)
         location = (payload.get('location') or '').strip() or f'#{getattr(channel, "name", "events")}'
+        guild_locale = await i18n.resolve_guild_locale(getattr(guild, 'id', None) or payload.get('guild_id'))
+        default_event_name = i18n.get_text('scheduler.defaults.event_name', guild_locale)
         event = await guild.create_scheduled_event(
-            name=(payload.get('title') or 'Community Event')[:100],
+            name=(payload.get('title') or default_event_name)[:100],
             description=payload.get('content', '')[:1000],
             start_time=starts_at,
             end_time=event_end_at,
@@ -235,8 +243,10 @@ class Scheduler(commands.Cog):
             if event_end_at <= starts_at:
                 event_end_at = starts_at + timedelta(hours=1)
             channel = guild.get_channel(int(item.get('channel_id') or 0))
+            guild_locale = await i18n.resolve_guild_locale(getattr(guild, 'id', None) or item.get('guild_id'))
+            default_event_name = i18n.get_text('scheduler.defaults.event_name', guild_locale)
             await event.edit(
-                name=(item.get('title') or 'Community Event')[:100],
+                name=(item.get('title') or default_event_name)[:100],
                 description=item.get('content', '')[:1000],
                 start_time=starts_at,
                 end_time=event_end_at,
@@ -288,7 +298,8 @@ class Scheduler(commands.Cog):
             return
         values = self.template_values(guild, channel, item)
         content = render_scheduler_template(item.get('content', ''), values)
-        embed = build_scheduler_embed(item, getattr(guild, 'name', ''), getattr(channel, 'name', ''))
+        guild_locale = await i18n.resolve_guild_locale(getattr(guild, 'id', None) or item.get('guild_id'))
+        embed = build_scheduler_embed(item, getattr(guild, 'name', ''), getattr(channel, 'name', ''), locale=guild_locale)
         marker = delivery_marker(item)
         footer = str(embed.footer.text or '')
         embed.set_footer(text=f'{footer} · {marker}' if footer else marker, icon_url=embed.footer.icon_url)

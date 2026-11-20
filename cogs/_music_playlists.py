@@ -180,9 +180,9 @@ class PlaylistCommands:
             msg = await i18n.t(ctx, 'music.playlist.playlist_not_found', name=playlist_name)
             return await ctx.send(msg, delete_after=10)
         if cover_url:
-            await ctx.send(f'✅ Set thumbnail for playlist **{playlist_name}** to {cover_url}')
+            await ctx.send(await i18n.t(ctx, 'music.playlist.cover_set', name=playlist_name, url=cover_url))
         else:
-            await ctx.send(f'✅ Removed custom thumbnail for playlist **{playlist_name}**')
+            await ctx.send(await i18n.t(ctx, 'music.playlist.cover_removed', name=playlist_name))
 
     @playlist.command(name='list')
     async def playlist_list(self, ctx):
@@ -392,7 +392,7 @@ class PlaylistCommands:
                 return await ctx.send(msg, delete_after=10)
 
             track_count = 0
-            source_name = 'Imported Playlist'
+            source_name = await i18n.t(ctx, 'music.playlist.imported_playlist_default')
 
             if isinstance(tracks, lava_lyra.Playlist):
                 track_count = len(tracks.tracks)
@@ -400,7 +400,7 @@ class PlaylistCommands:
             elif isinstance(tracks, list):
                 track_count = len(tracks)
                 if track_count > 0:
-                    source_name = 'Imported Tracks'
+                    source_name = await i18n.t(ctx, 'music.playlist.imported_tracks_default')
             else:
                 track_count = 1
                 source_name = tracks.title
@@ -612,9 +612,9 @@ class PlaylistCommands:
             msg = await i18n.t(ctx, 'music.playlist.playlist_not_found', name=playlist_name)
             return await ctx.send(msg, delete_after=10)
         if cover_url:
-            await ctx.send(f'✅ Set thumbnail for server playlist **{playlist_name}** to {cover_url}')
+            await ctx.send(await i18n.t(ctx, 'music.playlist.server_cover_set', name=playlist_name, url=cover_url))
         else:
-            await ctx.send(f'✅ Removed custom thumbnail for server playlist **{playlist_name}**')
+            await ctx.send(await i18n.t(ctx, 'music.playlist.server_cover_removed', name=playlist_name))
 
     @serverplaylist.command(name='list')
     async def server_list(self, ctx):
@@ -821,7 +821,7 @@ class PlaylistCommands:
                 return await ctx.send(msg, delete_after=10)
 
             track_count = 0
-            source_name = 'Imported Playlist'
+            source_name = await i18n.t(ctx, 'music.playlist.imported_playlist_default')
 
             if isinstance(tracks, lava_lyra.Playlist):
                 track_count = len(tracks.tracks)
@@ -829,7 +829,7 @@ class PlaylistCommands:
             elif isinstance(tracks, list):
                 track_count = len(tracks)
                 if track_count > 0:
-                    source_name = 'Imported Tracks'
+                    source_name = await i18n.t(ctx, 'music.playlist.imported_tracks_default')
             else:
                 track_count = 1
                 source_name = tracks.title

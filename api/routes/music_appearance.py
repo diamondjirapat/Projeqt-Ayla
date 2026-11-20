@@ -70,11 +70,13 @@ def register_routes(
         if not await services.has_guild_permission(guild_id, uid, 'manage_guild'):
             raise HTTPException(status_code=403, detail='You do not have permission to manage this server.')
 
+        guild_locale = await i18n.get_guild_locale(guild_id) or 'en'
         config = await get_config(services, guild_id, target)
         await refresh_music_embed_config_attachments(config)
         channel = await get_preview_channel(services, guild_id, target)
         return {
             'success': True,
+            'locale': guild_locale,
             'preview_channel': {
                 'id': str(channel.id),
                 'name': str(channel.name),
@@ -82,7 +84,7 @@ def register_routes(
             if channel
             else None,
             'config': config,
-            'defaults': get_default_music_channel_embed_config() if target == 'channel' else get_default_music_embed_config(),
+            'defaults': get_default_music_channel_embed_config() if target == 'channel' else get_default_music_embed_config(locale=guild_locale),
             'banner_url': await services._resolve_music_banner_url(),
             'bar_url': await services._resolve_music_bar_url(),
         }

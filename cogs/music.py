@@ -224,9 +224,9 @@ class Music(commands.Cog, AutoplayMixin, MusicPresentation, PlaylistCommands, Pl
                         free_bot = b
 
             if same_channel_bot:
-                msg = f'I am currently in use. Please use {same_channel_bot.user.mention} who is already in your voice channel!'
+                msg = await i18n.t(ctx, 'music.handoff.same_channel', bot=same_channel_bot.user.mention)
             elif free_bot:
-                msg = f'I am currently in use. Please use {free_bot.user.mention} instead!'
+                msg = await i18n.t(ctx, 'music.handoff.other_bot', bot=free_bot.user.mention)
             else:
                 msg = await i18n.t(ctx, 'music.errors.voice_channel_mismatch')
 
@@ -797,7 +797,7 @@ class Music(commands.Cog, AutoplayMixin, MusicPresentation, PlaylistCommands, Pl
 
         target_response_channel = target_bot.get_channel(response_channel.id) or response_channel
 
-        msg = f"I am currently in use. I've asked {target_bot.user.mention} to handle your request!"
+        msg = await i18n.t(ctx, 'music.handoff.delegated', bot=target_bot.user.mention)
         if ctx.interaction and not ctx.interaction.response.is_done():
             await ctx.interaction.response.send_message(msg, ephemeral=True)
         else:
@@ -1618,7 +1618,8 @@ class Music(commands.Cog, AutoplayMixin, MusicPresentation, PlaylistCommands, Pl
                 return await ctx.send(msg, ephemeral=True)
         except Exception as e:
             logger.error(f'Error fetching message {mid} for binding: {e}')
-            return await ctx.send(f'❌ Error fetching message: {e}', ephemeral=True)
+            err_msg = await i18n.t(ctx, 'music.commands.musicchannel.fetch_error', error=str(e))
+            return await ctx.send(err_msg, ephemeral=True)
 
         if target_msg.author.id != self.bot.user.id:
             msg = await i18n.t(ctx, 'music.commands.musicchannel.not_bot_message')
@@ -1819,13 +1820,13 @@ class Music(commands.Cog, AutoplayMixin, MusicPresentation, PlaylistCommands, Pl
             msg = await i18n.t(ctx, 'music.commands.lyrics.not_found')
             return await self.send_response(ctx, response_channel, redirected, content=msg, delete_after=5)
 
-        provider = lyrics_data.provider or lyrics_data.name or 'Unknown'
+        provider = lyrics_data.provider or lyrics_data.name or await i18n.t(ctx, 'general.unknown')
         embed = discord.Embed(
             title=f'🎤 {track_title}',
             description=full_text[:4096],
             color=discord.Color.blurple(),
         )
-        embed.set_footer(text=f'Provider: {provider} | {track_author}')
+        embed.set_footer(text=await i18n.t(ctx, 'music.commands.lyrics.footer', provider=provider, author=track_author))
         await self.send_response(ctx, response_channel, redirected, embed=embed)
 
     @commands.hybrid_group(name='lastfm')

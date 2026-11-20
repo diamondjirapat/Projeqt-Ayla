@@ -58,7 +58,13 @@
     "limit": "You can configure up to 25 social alerts per server.",
     "events.live": "Live streams",
     "events.video": "New videos",
-    "events.post": "New posts"
+    "events.post": "New posts",
+    "defaults": {
+      "twitch": "🔴 {streamer} is live on Twitch: **{title}**! {url}",
+      "youtube": "🎬 New update from {channel}: **{title}**! {url}",
+      "x": "New post by @{handle}: {text} {url}",
+      "x_post_title": "New post from {streamer}"
+    }
   },
   "commands": {
     "info": {
@@ -90,7 +96,8 @@
       "global_level": "Global Level",
       "global_xp": "Global XP",
       "progress": "Progress to Next Level",
-      "messages": "Messages Sent"
+      "messages": "Messages Sent",
+      "direct_messages": "Direct Messages"
     },
     "leaderboard": {
       "name": "leaderboard",
@@ -104,7 +111,8 @@
       "author_only": "❌ Only the person who ran the command can use these buttons.",
       "page": "Page {page}/{pages}",
       "global_button": "🌐 Global",
-      "server_button": "🏰 Server"
+      "server_button": "🏰 Server",
+      "global_name": "Global"
     },
     "level_up": {
       "title": "🎉 Level Up!",
@@ -201,7 +209,21 @@
       "action_error": "❌ Discord rejected this moderation action.",
       "user_not_banned": "❌ That user is not currently banned.",
       "not_found": "❌ Moderation case not found.",
-      "already_closed": "❌ That moderation case is already closed."
+      "already_closed": "❌ That moderation case is already closed.",
+      "case_title": "Moderation Case #{case_id}",
+      "field_action": "Action",
+      "field_status": "Status",
+      "field_member": "Member",
+      "field_moderator": "Moderator",
+      "field_reason": "Reason",
+      "field_duration": "Duration",
+      "duration_seconds": "{seconds} seconds",
+      "field_points": "Warning points",
+      "no_reason": "No reason provided",
+      "default_revoke_reason": "Case revoked by moderator",
+      "default_appeal_accepted": "Appeal accepted",
+      "escalation_reason": "Automatic escalation after reaching {points} active warning points",
+      "escalated_from_note": "Escalated from warning case #{case_id}"
     },
     "purge": {
       "name": "purge",
@@ -284,7 +306,8 @@
       "remove_success_desc": "Level-up alerts will now be sent in the active chat channel where the user levels up.",
       "remove_not_set": "❌ No leveling alert channel is currently configured.",
       "no_permission": "❌ You need 'Manage Server' permissions to use this command.",
-      "bot_no_permission": "⚠️ Warning: I might not have permission to send messages or embed links in {channel}."
+      "bot_no_permission": "⚠️ Warning: I might not have permission to send messages or embed links in {channel}.",
+      "error_generic": "❌ An error occurred: {error}"
     }
   },
   "errors": {
@@ -392,7 +415,8 @@
     "commands_label": "Commands",
     "commands_continued": "Commands (continued {page})",
     "back_to_menu": "Click 'Back' to return to the main help menu",
-    "all_commands_in": "All commands in the {category} category:"
+    "all_commands_in": "All commands in the {category} category:",
+    "back_button": "Back"
   },
   "language": {
     "your_language_title": "Your Language",
@@ -433,7 +457,8 @@
         "title": "💤 Idle",
         "description_disconnect": "Join a voice channel and type a song name or link here to play!",
         "description_empty": "Queue is empty. Add more songs!"
-      }
+      },
+      "playing_previous": "⏮️ Playing previous track."
     },
     "static_response": {
       "processed": "✅ I've processed your request in {channel}.\n",
@@ -501,7 +526,13 @@
       "list_unknown_type": "❌ Unknown playlist type",
       "list_regular_type": "📄 Tracks: {count}",
       "view_more_tracks": "... and {count} more tracks",
-      "tracks_failed_to_load": " ({count} tracks failed to load)"
+      "tracks_failed_to_load": " ({count} tracks failed to load)",
+      "cover_set": "✅ Set thumbnail for playlist **{name}** to {url}",
+      "cover_removed": "✅ Removed custom thumbnail for playlist **{name}**",
+      "server_cover_set": "✅ Set thumbnail for server playlist **{name}** to {url}",
+      "server_cover_removed": "✅ Removed custom thumbnail for server playlist **{name}**",
+      "imported_playlist_default": "Imported Playlist",
+      "imported_tracks_default": "Imported Tracks"
     },
     "ui": {
       "select_track": "🔍 **Select a track to play:**",
@@ -678,7 +709,8 @@
         "bound": "✅ Bound static music embed to message `{message_id}` in {channel}",
         "invalid_message_id": "❌ Invalid message ID provided.",
         "message_not_found": "❌ Message not found in {channel}.",
-        "not_bot_message": "❌ Cannot bind to a message sent by someone else. The message must be sent by the bot."
+        "not_bot_message": "❌ Cannot bind to a message sent by someone else. The message must be sent by the bot.",
+        "fetch_error": "❌ Error fetching message: {error}"
       },
       "247": {
         "enabled": "✅ **24/7 Mode** enabled. The bot will stay in the voice channel.",
@@ -706,7 +738,8 @@
       },
       "lyrics": {
         "nothing_playing": "❌ Nothing is playing right now.",
-        "not_found": "❌ No lyrics found for this song."
+        "not_found": "❌ No lyrics found for this song.",
+        "footer": "Provider: {provider} | {author}"
       }
     },
     "lastfm": {
@@ -750,6 +783,16 @@
       "node_offline": "Music server is currently offline.",
       "track_stuck": "⚠️ Playback stopped responding after {seconds} seconds. Trying to recover…",
       "too_many_failures": "⛔ Stopped playback after {count} failed tracks in a row. Use /play or /skip to try again."
+    },
+    "embed_defaults": {
+      "idle_title": "🎵 Music Player",
+      "idle_description": "No track is currently playing. Send a song title or link in {channel_mention} or use buttons below to start listening!",
+      "now_playing_footer": "{server} • Vol: {volume}%"
+    },
+    "handoff": {
+      "same_channel": "I am currently in use. Please use {bot} who is already in your voice channel!",
+      "other_bot": "I am currently in use. Please use {bot} instead!",
+      "delegated": "I am currently in use. I've asked {bot} to handle your request!"
     }
   },
   "server": {
@@ -784,7 +827,9 @@
       "message_not_found": "❌ Message not found. Make sure the message ID is correct and in this server.",
       "invalid_emoji": "❌ Invalid emoji. Please use a valid emoji.",
       "success": "✅ Reaction role added! {emoji} → {role} on message {message_id}",
-      "success_update": "✅ Updated message `{message_id}` with {count} reaction role(s)!"
+      "success_update": "✅ Updated message `{message_id}` with {count} reaction role(s)!",
+      "role_managed": "❌ This role is managed by an integration and cannot be assigned.",
+      "role_too_high_for_you": "❌ You cannot configure a role that is equal to or higher than your highest role."
     },
     "remove": {
       "invalid_message_id": "❌ Invalid message ID. Please provide a valid number.",
@@ -813,7 +858,11 @@
     },
     "message_id": "Message ID: {message_id}",
     "deleted_role": "Deleted role",
-    "no_roles": "No roles"
+    "no_roles": "No roles",
+    "defaults": {
+      "title": "Reaction Roles",
+      "description": "React to this message to get your roles!"
+    }
   },
   "autorole": {
     "info": {
@@ -993,7 +1042,11 @@
     "guild_only": "❌ Giveaways can only be used inside a server.",
     "not_ended": "❌ This giveaway is still running. You can reroll it after it ends.",
     "invalid_prize": "❌ Prize must be between 1 and 1000 characters.",
-    "invalid_title": "❌ Title must be 256 characters or fewer."
+    "invalid_title": "❌ Title must be 256 characters or fewer.",
+    "footer_ended": "Ended • {entries} entries",
+    "footer_active": "Ends at • {entries} entries",
+    "try_again": "❌ Could not process your giveaway action right now. Please try again.",
+    "save_failed": "❌ Failed to save giveaway to the database."
   },
   "scheduler": {
     "no_guild": "❌ Schedules can only be managed inside a server.",
@@ -1015,7 +1068,11 @@
     "param_title": "Optional title",
     "param_recurrence": "Repeat schedule",
     "param_location": "Optional event location",
-    "param_item_id": "Scheduled item ID"
+    "param_item_id": "Scheduled item ID",
+    "defaults": {
+      "announcement_title": "📢 Announcement",
+      "event_name": "Community Event"
+    }
   },
   "custom_commands": {
     "menu_title": "✨ Custom Commands",
@@ -1421,6 +1478,75 @@
       "create_failed": "❌ I could not create the channel. Check that I have the Manage Channels permission.",
       "publish_failed": "❌ I could not post the warning in the trap channel. Check that I can send messages and embeds there.",
       "not_configured": "❌ No trap channel is active. Use `{prefix}trapchannel create` or `{prefix}trapchannel set` first."
+    },
+    "defaults": {
+      "title": "⚠️ Do not send messages in this channel",
+      "description": "This channel is a trap for spam bots and compromised accounts.\n\n**Any message sent here is deleted immediately, and the sender will be timed out, kicked, or banned.**\n\nIf you are a real member of {server}, please do not type here.",
+      "footer": "{server} • Automatic protection",
+      "reason": "Sent a message in the trap channel"
     }
+  },
+  "greetings": {
+    "welcome": {
+      "default_title": "Welcome to {server}!",
+      "default_description": "Hey {mention}, you're member #{member_count}. Make yourself at home.",
+      "card_title": "WELCOME",
+      "card_message": "Welcome to {server} • Member #{member_count}"
+    },
+    "goodbye": {
+      "default_title": "Goodbye, {username}",
+      "default_description": "Thanks for being part of {server}. We hope to see you again.",
+      "card_title": "GOODBYE",
+      "card_message": "{server} now has {member_count} members"
+    }
+  },
+  "tickets": {
+    "defaults": {
+      "title": "Support tickets",
+      "description": "Open a private ticket with the team.",
+      "button_label": "Open ticket",
+      "category_name": "Support",
+      "subject_label": "Subject",
+      "details_label": "Details",
+      "evidence_label": "Optional evidence"
+    },
+    "button_claim": "Claim",
+    "button_close": "Close",
+    "button_reopen": "Reopen",
+    "service_unavailable": "The ticket service is unavailable.",
+    "server_only": "Tickets can only be opened in a server.",
+    "module_disabled": "The ticket module is disabled.",
+    "panel_inactive": "This ticket panel is no longer active.",
+    "invalid_rating": "This rating request is invalid.",
+    "already_rated": "This ticket was already rated or does not belong to you.",
+    "rating_thanks": "Thank you for rating this ticket {rating}/5.",
+    "channel_topic": "Ayla managed support ticket",
+    "embed_title": "Ticket #{ticket_number} · {category}",
+    "embed_desc_normal": "A staff member will respond here.",
+    "embed_desc_anon": "Anonymous report received.",
+    "field_member": "Member",
+    "field_evidence": "Evidence",
+    "anon_submitted": "Your anonymous report was submitted as ticket #{ticket_number}. Your identity is restricted.",
+    "ticket_ready": "Your ticket is ready: {channel}",
+    "not_ticket_channel": "This channel is not an Ayla ticket.",
+    "no_permission": "You do not have permission to manage tickets.",
+    "claimed_by": "{staff} claimed this ticket.",
+    "already_closed": "This ticket is already closed.",
+    "only_closed_reopen": "Only closed tickets can be reopened.",
+    "reopened_msg": "Ticket #{ticket_number} reopened.",
+    "closed_msg": "Ticket #{ticket_number} closed. The transcript is available to authorized staff.",
+    "no_reason": "No reason provided",
+    "rating_prompt": "How was your support experience for ticket #{ticket_number}?",
+    "panel_published": "Ticket panel published in {channel}.",
+    "invalid_assignee": "The assignee must be a ticket staff member.",
+    "channel_renamed": "Ticket channel renamed.",
+    "note_saved": "Private note saved. It is only visible in the staff dashboard.",
+    "only_staff_delete": "Only authorized staff can delete a closed ticket.",
+    "deleting_channel": "Deleting this channel; the protected transcript remains available.",
+    "ticket_updated": "Ticket updated.",
+    "member_access_updated": "Ticket member access updated.",
+    "inactivity_reminder": "This ticket is inactive and will close automatically if there is no response.",
+    "max_open_reached": "You already have the maximum number of open tickets for this category.",
+    "cooldown_active": "Please wait before opening another ticket in this category."
   }
 }

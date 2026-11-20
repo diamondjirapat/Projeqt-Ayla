@@ -7,6 +7,7 @@ from api.dependencies.guild import GuildDependencies
 from api.dependencies.validation import validate_dependencies
 from config import Config
 from utils.greetings import normalize_greetings
+from utils.i18n import i18n
 from utils.web_validation import parse_integer as _parse_integer
 import asyncio
 import discord
@@ -95,6 +96,8 @@ def register_routes(
 
         user = {'id': user_id, 'username': str(user_id)}
 
+        i18n_svc = getattr(services, 'i18n', i18n)
+        guild_locale = await i18n_svc.get_guild_locale(guild_id) or 'en'
         greetings = await services.guild_model.get_greetings_config(guild_id)
         for config in greetings.values():
             config['channel_id'] = str(config['channel_id']) if config['channel_id'] else None
@@ -103,6 +106,7 @@ def register_routes(
             'guild_id': str(guild_id),
             'guild_name': guild.name,
             'guild_icon_url': str(guild.icon.url) if guild.icon else '',
+            'locale': guild_locale,
             'preview_context': services._guild_preview_context(guild, user),
             'can_edit': True,
             'text_channels': [{'id': str(channel.id), 'name': channel.name} for channel in guild.text_channels],
@@ -172,8 +176,12 @@ def register_routes(
             if not (permissions.view_channel and permissions.send_messages):
                 raise HTTPException(status_code=403, detail='You cannot send messages in that channel.')
 
-        title = str(data.get('title') or '').strip() or 'Reaction Roles'
-        description = str(data.get('description') or '').strip() or 'React to this message to get your roles!'
+        i18n_svc = getattr(services, 'i18n', i18n)
+        guild_locale = await i18n_svc.get_guild_locale(guild_id) or 'en'
+        default_title = i18n_svc.get_text('reactionrole.defaults.title', guild_locale)
+        default_desc = i18n_svc.get_text('reactionrole.defaults.description', guild_locale)
+        title = str(data.get('title') or '').strip() or default_title
+        description = str(data.get('description') or '').strip() or default_desc
         if len(title) > 256:
             raise HTTPException(status_code=400, detail='title must be 256 characters or fewer.')
         if len(description) > 4096:

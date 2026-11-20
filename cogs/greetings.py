@@ -8,6 +8,7 @@ from discord.ext import commands
 
 from database.models import GuildModel, GuildModuleModel
 from utils.greetings import is_http_url, normalize_greeting_config, render_greeting_template
+from utils.i18n import i18n
 from utils.level_alert_images import fetch_level_alert_images, render_level_alert_image
 
 
@@ -56,8 +57,9 @@ def build_greeting_embed(
     kind: str,
     raw_config: Dict[str, Any],
     channel: discord.abc.GuildChannel | None = None,
+    locale: str = 'en',
 ) -> tuple[discord.Embed, Dict[str, str]]:
-    config = normalize_greeting_config(kind, raw_config)
+    config = normalize_greeting_config(kind, raw_config, locale=locale)
     placeholders = build_placeholder_values(member, channel)
     color = discord.Color(int(config['color'].lstrip('#'), 16))
     title = render_greeting_template(config['title'], placeholders)
@@ -134,7 +136,8 @@ class Greetings(commands.Cog):
             )
             return
 
-        embed, placeholders = build_greeting_embed(member, kind, config, channel)
+        guild_locale = await i18n.get_guild_locale(member.guild.id) or 'en'
+        embed, placeholders = build_greeting_embed(member, kind, config, channel, locale=guild_locale)
         content = render_greeting_template(config.get('content', ''), placeholders)
         if config.get('mode') != 'image' and not content and not embed.title and not embed.description and not embed.image.url and not embed.fields:
             logger.warning('Skipped empty %s greeting for guild %s.', kind, member.guild.id)

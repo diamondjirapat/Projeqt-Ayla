@@ -32,7 +32,7 @@ def _snowflakes(values: Any, limit: int = 20) -> list[int]:
     return result[:limit]
 
 
-def normalize_ticket_panel(data: dict[str, Any] | None) -> dict[str, Any]:
+def normalize_ticket_panel(data: dict[str, Any] | None, locale: str = 'en') -> dict[str, Any]:
     """Return a bounded, storage-safe panel configuration."""
     source = data if isinstance(data, dict) else {}
     questions = []
@@ -48,14 +48,57 @@ def normalize_ticket_panel(data: dict[str, Any] | None) -> dict[str, Any]:
                 'paragraph': bool(item.get('paragraph', False)),
             }
         )
-    title = str(source.get('title') or source.get('name') or 'Support tickets').strip()[:100]
+    default_title = 'Support tickets'
+    default_desc = 'Open a private ticket with the team.'
+    default_btn = 'Open ticket'
+    default_cat = 'Support'
+    if locale and locale != 'en':
+        from utils.i18n import i18n
+
+        t_title = i18n.get_text('tickets.defaults.title', locale)
+        t_desc = i18n.get_text('tickets.defaults.description', locale)
+        t_btn = i18n.get_text('tickets.defaults.button_label', locale)
+        t_cat = i18n.get_text('tickets.defaults.category_name', locale)
+        if t_title != 'tickets.defaults.title':
+            default_title = t_title
+        if t_desc != 'tickets.defaults.description':
+            default_desc = t_desc
+        if t_btn != 'tickets.defaults.button_label':
+            default_btn = t_btn
+        if t_cat != 'tickets.defaults.category_name':
+            default_cat = t_cat
+
+    raw_title = str(source.get('title') or source.get('name') or '').strip()
+    if not raw_title or (locale and locale != 'en' and raw_title == 'Support tickets'):
+        title = default_title[:100]
+    else:
+        title = raw_title[:100]
+
+    raw_desc = str(source.get('description') or '').strip()
+    if not raw_desc or (locale and locale != 'en' and raw_desc == 'Open a private ticket with the team.'):
+        description = default_desc[:2000]
+    else:
+        description = raw_desc[:2000]
+
+    raw_btn = str(source.get('button_label') or '').strip()
+    if not raw_btn or (locale and locale != 'en' and raw_btn == 'Open ticket'):
+        button_label = default_btn[:80]
+    else:
+        button_label = raw_btn[:80]
+
+    raw_cat = str(source.get('category_name') or '').strip()
+    if not raw_cat or (locale and locale != 'en' and raw_cat == 'Support'):
+        category_name = default_cat[:80]
+    else:
+        category_name = raw_cat[:80]
+
     return {
         'name': str(source.get('name') or title).strip()[:80],
         'title': title,
-        'description': str(source.get('description') or 'Open a private ticket with the team.').strip()[:2000],
-        'button_label': str(source.get('button_label') or 'Open ticket').strip()[:80],
+        'description': description,
+        'button_label': button_label,
         'button_emoji': str(source.get('button_emoji') or '🎫').strip()[:32],
-        'category_name': str(source.get('category_name') or 'Support').strip()[:80],
+        'category_name': category_name,
         'discord_category_id': (int(source['discord_category_id']) if str(source.get('discord_category_id', '')).isdigit() else None),
         'staff_role_ids': _snowflakes(source.get('staff_role_ids')),
         'questions': questions[:4],

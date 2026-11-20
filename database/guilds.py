@@ -102,10 +102,11 @@ class GuildModel(BaseModel):
         if not guild:
             return normalize_greetings(None)
 
+        locale = guild.get('locale') or 'en'
         raw_greetings = guild.get('greetings')
         if raw_greetings is None and isinstance(guild.get('settings'), dict):
             raw_greetings = guild['settings'].get('greetings')
-        return normalize_greetings(raw_greetings)
+        return normalize_greetings(raw_greetings, locale=locale)
 
     async def set_greetings_config(self, guild_id: int, greetings: Dict[str, Any]) -> bool:
         """Persist normalized welcome and goodbye message configuration."""
@@ -118,7 +119,8 @@ class GuildModel(BaseModel):
     async def get_trap_channel_config(self, guild_id: int) -> Dict[str, Any]:
         """Get the normalized trap channel configuration."""
         guild = await self.get_guild(int(guild_id))
-        return normalize_trap_channel_config((guild or {}).get('trap_channel'))
+        locale = (guild or {}).get('locale') or 'en'
+        return normalize_trap_channel_config((guild or {}).get('trap_channel'), locale=locale)
 
     async def set_trap_channel_config(self, guild_id: int, config: Dict[str, Any]) -> Dict[str, Any]:
         """Persist the trap channel configuration and return the stored, normalized copy."""
@@ -538,13 +540,14 @@ class GuildModel(BaseModel):
     async def get_music_embed_config(self, guild_id: int) -> Dict[str, Any]:
         """Get custom music embed appearance configuration for a guild."""
         guild = await self.get_guild(int(guild_id))
+        locale = (guild or {}).get('locale') or 'en'
         if guild:
             cfg = guild.get('music_embed')
             if cfg is None and isinstance(guild.get('settings'), dict):
                 cfg = guild['settings'].get('music_embed')
             if isinstance(cfg, dict):
-                return normalize_music_embed_config(cfg)
-        return get_default_music_embed_config()
+                return normalize_music_embed_config(cfg, locale=locale)
+        return get_default_music_embed_config(locale=locale)
 
     async def set_music_embed_config(self, guild_id: int, config: Dict[str, Any]) -> bool:
         """Set custom music embed appearance configuration for a guild."""
