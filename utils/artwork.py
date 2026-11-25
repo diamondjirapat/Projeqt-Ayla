@@ -4,17 +4,15 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-import logging
 import random
 import re
 from typing import Any, Literal, Mapping, Optional
-from urllib.parse import quote, urlparse
+from urllib.parse import urlparse
 
 import aiohttp
 
 from utils.cache import CACHE_MISS, AsyncTTLCache, TTLCache
 
-logger = logging.getLogger(__name__)
 
 DEFAULT_ARTWORKS = (
     '/default_artwork.jpg',
@@ -27,7 +25,7 @@ DEFAULT_ARTWORKS = (
 DEFAULT_ARTWORK = DEFAULT_ARTWORKS[0]
 LASTFM_MISSING_IMAGE_ID = '2a96cbd8b46e442fc41c2b86b821562f'
 
-ArtworkSource = Literal['provider', 'youtube', 'itunes', 'deezer', 'lastfm', 'custom', 'default']
+ArtworkSource = Literal['provider', 'youtube', 'lastfm', 'custom', 'default']
 MediaKind = Literal['track', 'artist', 'album', 'playlist', 'vibe']
 
 
@@ -124,7 +122,7 @@ def _provider_artwork(item: Any) -> str:
 
 
 class ArtworkResolver:
-    """Artwork resolver for tracks, artists, and collections with async provider lookups."""
+    """Artwork resolver for tracks, artists, and collections."""
 
     def __init__(self) -> None:
         self._session: Optional[aiohttp.ClientSession] = None
@@ -197,79 +195,32 @@ class ArtworkResolver:
         return await self._lookups.get_or_load(key, lambda: self._resolve_track_async(track))
 
     async def _resolve_track_async(self, track: Any) -> ArtworkResult:
-        """Asynchronous track artwork resolution with iTunes and Deezer fallback."""
+        """Asynchronous track artwork resolution that verifies YouTube thumbnails still exist."""
         sync_res = self.resolve_track(track)
-        if sync_res.artwork == DEFAULT_ARTWORK:
-            author = str(_value(track, 'author', '') or _value(track, 'artist', '') or '').strip()
-            title = str(_value(track, 'title', '') or _value(track, 'name', '') or '').strip()
-            if f'track:{author.lower()}:{title.lower()}' in self._cache:
-                return sync_res
-        session = await self._get_session()
+        if not is_youtube_thumbnail(sync_res.artwork):
+            return sync_res
 
-        # If sync_res points to a YouTube thumbnail, verify it does not return 404
-        if is_youtube_thumbnail(sync_res.artwork):
-            is_valid = True
+        session = await self._get_session()
+        is_valid = True
+        try:
+            async with session.head(sync_res.artwork, allow_redirects=True) as resp:
+                if resp.status >= 400:
+                    is_valid = False
+        except Exception:
             try:
-                async with session.head(sync_res.artwork, allow_redirects=True) as resp:
+                async with session.get(sync_res.artwork, allow_redirects=True) as resp:
                     if resp.status >= 400:
                         is_valid = False
             except Exception:
-                try:
-                    async with session.get(sync_res.artwork, allow_redirects=True) as resp:
-                        if resp.status >= 400:
-                            is_valid = False
-                except Exception:
-                    is_valid = False
-            if is_valid:
-                return sync_res
-        elif sync_res.artwork != DEFAULT_ARTWORK:
+                is_valid = False
+        if is_valid:
             return sync_res
 
+        default_res = ArtworkResult(DEFAULT_ARTWORK, (), 'default', 'track')
         author = str(_value(track, 'author', '') or _value(track, 'artist', '') or '').strip()
         title = str(_value(track, 'title', '') or _value(track, 'name', '') or '').strip()
-        if not title or title.lower() in {'unknown', 'unknown track'}:
-            return ArtworkResult(DEFAULT_ARTWORK, (), 'default', 'track')
-
-        cache_key = f'track:{author.lower()}:{title.lower()}'
-        cached = self._cache.get(cache_key)
-        if cached is not CACHE_MISS and cached.artwork != DEFAULT_ARTWORK and not is_youtube_thumbnail(cached.artwork):
-            return cached
-
-        # 1. Try iTunes Search API
-        try:
-            query = quote(f'{author} {title}'.strip())
-            url = f'https://itunes.apple.com/search?term={query}&entity=song&limit=1'
-            async with session.get(url) as resp:
-                if resp.status == 200:
-                    data = await resp.json(content_type=None)
-                    if data.get('resultCount', 0) > 0:
-                        art = data['results'][0].get('artworkUrl100', '')
-                        if art:
-                            res = ArtworkResult(art.replace('100x100bb', '600x600bb'), (), 'itunes', 'track')
-                            self._cache.set(cache_key, res)
-                            return res
-        except Exception as e:
-            logger.debug(f'[ARTWORK] iTunes lookup failed for {author} - {title}: {e}')
-
-        # 2. Try Deezer API
-        try:
-            query = quote(f'{author} {title}'.strip())
-            url = f'https://api.deezer.com/search?q={query}&limit=1'
-            async with session.get(url) as resp:
-                if resp.status == 200:
-                    data = await resp.json(content_type=None)
-                    if data.get('data'):
-                        album_obj = data['data'][0].get('album', {})
-                        cover = album_obj.get('cover_big') or album_obj.get('cover_medium') or album_obj.get('cover_xl')
-                        if cover:
-                            res = ArtworkResult(cover, (), 'deezer', 'track')
-                            self._cache.set(cache_key, res)
-                            return res
-        except Exception as e:
-            logger.debug(f'[ARTWORK] Deezer lookup failed for {author} - {title}: {e}')
-
-        default_res = ArtworkResult(DEFAULT_ARTWORK, (), 'default', 'track')
-        self._cache.set(cache_key, default_res, ttl=60)
+        if author and title:
+            self._cache.set(f'track:{author.lower()}:{title.lower()}', default_res, ttl=60)
         return default_res
 
     def resolve_artist(self, artist: Any) -> ArtworkResult:
@@ -291,47 +242,8 @@ class ArtworkResolver:
         return ArtworkResult(DEFAULT_ARTWORK, (), 'default', 'artist')
 
     async def resolve_artist_async(self, artist: Any) -> ArtworkResult:
-        key = (
-            'artist',
-            str(_value(artist, 'name', '') or _value(artist, 'author', '') or '').strip().lower(),
-            _provider_artwork(artist),
-        )
-        return await self._lookups.get_or_load(key, lambda: self._resolve_artist_async(artist))
-
-    async def _resolve_artist_async(self, artist: Any) -> ArtworkResult:
-        """Asynchronous artist artwork resolution with Deezer lookup."""
-        sync_res = self.resolve_artist(artist)
-        if sync_res.artwork != DEFAULT_ARTWORK:
-            return sync_res
-
-        name = str(_value(artist, 'name', '') or _value(artist, 'author', '') or '').strip()
-        if not name or name.lower() in {'unknown', 'unknown artist'}:
-            return sync_res
-
-        cache_key = f'artist:{name.lower()}'
-        cached = self._cache.get(cache_key)
-        if cached is not CACHE_MISS:
-            return cached
-
-        session = await self._get_session()
-
-        try:
-            query = quote(name)
-            url = f'https://api.deezer.com/search/artist?q={query}&limit=1'
-            async with session.get(url) as resp:
-                if resp.status == 200:
-                    data = await resp.json(content_type=None)
-                    if data.get('data'):
-                        pic = data['data'][0].get('picture_big') or data['data'][0].get('picture_medium')
-                        if pic:
-                            res = ArtworkResult(pic, (), 'deezer', 'artist')
-                            self._cache.set(cache_key, res)
-                            return res
-        except Exception as e:
-            logger.debug(f'[ARTWORK] Deezer artist lookup failed for {name}: {e}')
-
-        self._cache.set(cache_key, sync_res, ttl=60)
-        return sync_res
+        """Async-compatible artist resolution; artists only use provider artwork."""
+        return self.resolve_artist(artist)
 
     async def resolve_tracks_batch(self, tracks: list[Any]) -> list[ArtworkResult]:
         """Resolve a batch of tracks concurrently."""
