@@ -69,14 +69,10 @@ class DiscordBot(commands.Bot):
 
         from cogs.music import IdlePlaylistView
         from cogs.giveaway import GiveawayView
-        from cogs.tickets import TicketControlView, TicketPanelView, TicketRatingView
         from database.models import UserModel, GuildModel
 
         self.add_view(IdlePlaylistView(0, UserModel(), GuildModel(), self))
         self.add_view(GiveawayView())
-        self.add_view(TicketPanelView())
-        self.add_view(TicketControlView())
-        self.add_view(TicketRatingView())
 
         self.tree.on_error = self.on_app_command_error
 

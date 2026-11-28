@@ -9,7 +9,6 @@ from fastapi.testclient import TestClient
 
 from cogs import internal_api
 from database.scheduler_models import ScheduledItemModel
-from database.tickets import TicketPanelModel
 from services.moderation_actions import undo_case_action
 
 
@@ -65,17 +64,6 @@ class ReversalTests(unittest.IsolatedAsyncioTestCase):
                 'Review',
             )
         self.target.timeout.assert_not_awaited()
-
-    async def test_deleted_panels_keep_settings_for_existing_ticket_controls(self):
-        model = TicketPanelModel()
-        collection = MagicMock()
-        collection.update_one = AsyncMock(return_value=SimpleNamespace(matched_count=1))
-        with patch.object(type(model), 'collection', new_callable=unittest.mock.PropertyMock, return_value=collection):
-            self.assertTrue(await model.delete_panel(123, 'support'))
-        values = collection.update_one.await_args.args[1]['$set']
-        self.assertTrue(values['deleted'])
-        self.assertFalse(values['enabled'])
-        collection.delete_one.assert_not_called()
 
     async def test_calendar_query_includes_series_starting_before_visible_month(self):
         model = ScheduledItemModel()
@@ -234,10 +222,10 @@ class FeatureCompletionRoutes(unittest.TestCase):
     def test_delegated_capabilities_include_server_in_picker_and_dashboard_access(self):
         self.stack.enter_context(patch.object(internal_api, 'get_all_guilds', return_value=[self.guild]))
 
-        self.stack.enter_context(patch.object(internal_api, 'get_user_guild_capabilities', AsyncMock(return_value=['manage_tickets'])))
+        self.stack.enter_context(patch.object(internal_api, 'get_user_guild_capabilities', AsyncMock(return_value=['manage_moderation'])))
         response = self.client.get('/internal/guilds/manageable', headers=self.headers)
         self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(response.json()[0]['capabilities'], ['manage_tickets'])
+        self.assertEqual(response.json()[0]['capabilities'], ['manage_moderation'])
         response = self.client.get('/internal/auth/check-admin?user_id=9', headers=self.headers)
         self.assertTrue(response.json()['is_admin'])
 

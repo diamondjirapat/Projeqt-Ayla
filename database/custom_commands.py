@@ -5,6 +5,7 @@ from typing import Optional, Dict, Any
 import logging
 
 from database.base import BaseModel
+from utils.custom_commands import OPTION_DEFAULTS
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +25,7 @@ class CustomCommandModel(BaseModel):
         created_by: Optional[int] = None,
         created_by_name: str = '',
         enabled: bool = True,
+        options: Optional[Dict[str, Any]] = None,
     ) -> Optional[Dict[str, Any]]:
         """Create or replace a custom command for a guild."""
         name_clean = name.strip().lower()
@@ -40,6 +42,8 @@ class CustomCommandModel(BaseModel):
             'embed_config': embed_config or {},
             'enabled': enabled,
             'updated_at': now,
+            # Aliases, role actions, usage rules and response options (utils/custom_commands.py).
+            **{field: (options or {}).get(field, default) for field, default in OPTION_DEFAULTS.items()},
         }
 
         await self.collection.update_one(
@@ -61,6 +65,13 @@ class CustomCommandModel(BaseModel):
         """Get a custom command by guild ID and command name."""
         name_clean = name.strip().lower()
         return await self.collection.find_one({'guild_id': guild_id, 'name': name_clean})
+
+    async def get_command_by_trigger(self, guild_id: int, trigger: str) -> Optional[Dict[str, Any]]:
+        """Find the command a chat trigger refers to: its name or one of its aliases."""
+        trigger_clean = trigger.strip().lower()
+        if not trigger_clean:
+            return None
+        return await self.collection.find_one({'guild_id': guild_id, '$or': [{'name': trigger_clean}, {'aliases': trigger_clean}]})
 
     async def get_guild_commands(self, guild_id: int) -> list[Dict[str, Any]]:
         """Get all custom commands for a specific guild."""

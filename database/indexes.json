@@ -126,6 +126,20 @@
     "unique": false
   },
   {
+    "collection": "custom_commands",
+    "keys": [
+      [
+        "guild_id",
+        1
+      ],
+      [
+        "aliases",
+        1
+      ]
+    ],
+    "unique": false
+  },
+  {
     "collection": "giveaways",
     "keys": [
       [
@@ -285,6 +299,20 @@
     "expireAfterSeconds": 0
   },
   {
+    "collection": "moderation_cases",
+    "keys": [
+      [
+        "target_user_id",
+        1
+      ],
+      [
+        "status",
+        1
+      ]
+    ],
+    "unique": false
+  },
+  {
     "collection": "moderation_counters",
     "keys": [
       [
@@ -367,212 +395,6 @@
     "expireAfterSeconds": 0
   },
   {
-    "collection": "ticket_panels",
-    "keys": [
-      [
-        "guild_id",
-        1
-      ],
-      [
-        "panel_id",
-        1
-      ]
-    ],
-    "unique": true
-  },
-  {
-    "collection": "ticket_panels",
-    "keys": [
-      [
-        "guild_id",
-        1
-      ],
-      [
-        "message_id",
-        1
-      ]
-    ],
-    "unique": false
-  },
-  {
-    "collection": "tickets",
-    "keys": [
-      [
-        "guild_id",
-        1
-      ],
-      [
-        "ticket_id",
-        1
-      ]
-    ],
-    "unique": true
-  },
-  {
-    "collection": "tickets",
-    "keys": [
-      [
-        "guild_id",
-        1
-      ],
-      [
-        "channel_id",
-        1
-      ]
-    ],
-    "unique": true
-  },
-  {
-    "collection": "tickets",
-    "keys": [
-      [
-        "guild_id",
-        1
-      ],
-      [
-        "status",
-        1
-      ],
-      [
-        "updated_at",
-        -1
-      ]
-    ],
-    "unique": false
-  },
-  {
-    "collection": "tickets",
-    "keys": [
-      [
-        "guild_id",
-        1
-      ],
-      [
-        "member_user_id",
-        1
-      ],
-      [
-        "status",
-        1
-      ]
-    ],
-    "unique": false
-  },
-  {
-    "collection": "tickets",
-    "keys": [
-      [
-        "rating_message_id",
-        1
-      ]
-    ],
-    "unique": false
-  },
-  {
-    "collection": "tickets",
-    "keys": [
-      [
-        "expires_at",
-        1
-      ]
-    ],
-    "unique": false,
-    "expireAfterSeconds": 0
-  },
-  {
-    "collection": "ticket_counters",
-    "keys": [
-      [
-        "guild_id",
-        1
-      ]
-    ],
-    "unique": true
-  },
-  {
-    "collection": "ticket_events",
-    "keys": [
-      [
-        "guild_id",
-        1
-      ],
-      [
-        "ticket_id",
-        1
-      ],
-      [
-        "created_at",
-        1
-      ]
-    ],
-    "unique": false
-  },
-  {
-    "collection": "ticket_events",
-    "keys": [
-      [
-        "expires_at",
-        1
-      ]
-    ],
-    "unique": false,
-    "expireAfterSeconds": 0
-  },
-  {
-    "collection": "ticket_transcripts",
-    "keys": [
-      [
-        "guild_id",
-        1
-      ],
-      [
-        "ticket_id",
-        1
-      ]
-    ],
-    "unique": true
-  },
-  {
-    "collection": "ticket_transcripts",
-    "keys": [
-      [
-        "expires_at",
-        1
-      ]
-    ],
-    "unique": false,
-    "expireAfterSeconds": 0
-  },
-  {
-    "collection": "ticket_transcript_messages",
-    "keys": [
-      [
-        "guild_id",
-        1
-      ],
-      [
-        "ticket_id",
-        1
-      ],
-      [
-        "sequence",
-        1
-      ]
-    ],
-    "unique": true
-  },
-  {
-    "collection": "ticket_transcript_messages",
-    "keys": [
-      [
-        "expires_at",
-        1
-      ]
-    ],
-    "unique": false,
-    "expireAfterSeconds": 0
-  },
-  {
     "collection": "scheduled_items",
     "keys": [
       [
@@ -599,6 +421,34 @@
       ],
       [
         "lease_until",
+        1
+      ]
+    ],
+    "unique": false
+  },
+  {
+    "collection": "scheduled_items",
+    "keys": [
+      [
+        "status",
+        1
+      ],
+      [
+        "next_reminder_at",
+        1
+      ]
+    ],
+    "unique": false
+  },
+  {
+    "collection": "scheduled_message_deletions",
+    "keys": [
+      [
+        "guild_id",
+        1
+      ],
+      [
+        "delete_at",
         1
       ]
     ],

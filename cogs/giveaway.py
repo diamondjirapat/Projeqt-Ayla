@@ -165,6 +165,10 @@ def parse_duration(duration_str: str) -> Optional[timedelta]:
     return td if td.total_seconds() > 0 else None
 
 
+class GiveawaySaveError(RuntimeError):
+    """The giveaway message was posted but could not be stored, so it was removed."""
+
+
 class GiveawayView(discord.ui.View):
     """Persistent interactive view for entering and leaving a giveaway."""
 
@@ -545,34 +549,50 @@ class Giveaway(commands.Cog):
             await ctx.send(msg)
             return
 
-        winners_count = max(1, winners)
-        end_time = datetime.now(UTC) + td
-        extra_data = {}
-        if clean_title:
-            extra_data['title'] = clean_title
+        try:
+            await self.post_giveaway(ctx.channel, ctx.author.id, prize, max(1, winners), td, clean_title, i18n_context=ctx, send=ctx.send)
+        except GiveawaySaveError:
+            err = await i18n.t(ctx, 'giveaway.save_failed')
+            await ctx.send(err)
 
+    async def post_giveaway(
+        self,
+        channel: discord.abc.Messageable,
+        host_id: int,
+        prize: str,
+        winners_count: int,
+        duration: timedelta,
+        title: Optional[str] = None,
+        *,
+        i18n_context: Any = None,
+        send: Any = None,
+    ) -> discord.Message:
+        """Post a giveaway message and store it. Used by the slash command and scheduled giveaways.
+
+        Raises ``GiveawaySaveError`` (after removing the message) when it cannot be stored.
+        """
+        end_time = datetime.now(UTC) + duration
+        extra_data = {'title': title} if title else {}
         dummy_giveaway = {
             'prize': prize,
-            'host_id': ctx.author.id,
+            'host_id': host_id,
             'winners_count': winners_count,
             'end_time': end_time,
             'entries': [],
             'extra_data': extra_data,
         }
-
-        embed = await self.build_giveaway_embed(dummy_giveaway, ctx)
-        guild_locale = await i18n.get_guild_locale(ctx.guild.id) or 'en'
+        embed = await self.build_giveaway_embed(dummy_giveaway, i18n_context or channel)
+        guild_locale = await i18n.get_guild_locale(channel.guild.id) or 'en'
         view = GiveawayView(locale=guild_locale)
 
-        msg = await ctx.send(embed=embed, view=view)
+        msg = await (send or channel.send)(embed=embed, view=view)
         view.message_id = msg.id
-
         try:
             await self.giveaway_model.create_giveaway(
                 message_id=msg.id,
-                guild_id=ctx.guild.id,
-                channel_id=ctx.channel.id,
-                host_id=ctx.author.id,
+                guild_id=channel.guild.id,
+                channel_id=channel.id,
+                host_id=host_id,
                 prize=prize,
                 winners_count=winners_count,
                 end_time=end_time,
@@ -584,8 +604,8 @@ class Giveaway(commands.Cog):
                 await msg.delete()
             except Exception:
                 pass
-            err = await i18n.t(ctx, 'giveaway.save_failed')
-            await ctx.send(err)
+            raise GiveawaySaveError(str(e)) from e
+        return msg
 
     @giveaway_group.command(name='end')
     @commands.has_permissions(manage_guild=True)

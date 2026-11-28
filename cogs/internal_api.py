@@ -29,8 +29,6 @@ from database.models import (
     ModerationAppealModel,
     ModerationCaseModel,
     ModerationEvidenceModel,
-    TicketModel,
-    TicketPanelModel,
     UserModel,
 )
 from database.scheduler_models import (
@@ -39,7 +37,6 @@ from database.scheduler_models import (
 from database.giveaway_creations import GiveawayCreationModel
 from utils.i18n import i18n
 from utils.permissions import has_capability
-from utils.tickets import normalize_ticket_panel
 
 # Compatibility exports for older callers; routes import their utilities directly.
 import csv as csv
@@ -76,11 +73,6 @@ from utils.moderation import (
     select_crossed_escalation_rule as select_crossed_escalation_rule,
 )
 from utils.permissions import CAPABILITIES as CAPABILITIES
-from utils.tickets import (
-    TICKET_PRIORITIES as TICKET_PRIORITIES,
-    render_transcript as render_transcript,
-    safe_channel_name as safe_channel_name,
-)
 from utils.greetings import normalize_greetings as normalize_greetings
 from utils.discord_profile import enrich_leaderboard_profiles as enrich_leaderboard_profiles
 from utils.web_validation import (
@@ -107,7 +99,6 @@ from api.contracts.routing import ContractRoute
 from api.operations import configure_operations
 from services.serialization import serialize_track as serialize_track
 from services.serialization import _serialize_api_value as _serialize_api_value
-from services.serialization import _serialize_ticket as _serialize_ticket
 from services.serialization import _serialize_custom_command as _serialize_custom_command
 from services.serialization import _serialize_giveaway as _serialize_giveaway
 
@@ -122,7 +113,6 @@ from api.dependencies.moderation import ModerationDependencies
 from api.dependencies.music_appearance import MusicAppearanceDependencies
 from api.dependencies.player import PlayerDependencies
 from api.dependencies.scheduler import SchedulerDependencies
-from api.dependencies.tickets import TicketsDependencies
 from api.dependencies.trap_channel import TrapChannelDependencies
 
 logger = logging.getLogger(__name__)
@@ -137,8 +127,6 @@ giveaway_model = GiveawayModel()
 giveaway_creation_model = GiveawayCreationModel()
 scheduler_model = ScheduledItemModel()
 user_model = UserModel()
-ticket_model = TicketModel()
-ticket_panel_model = TicketPanelModel()
 leveling_model = LevelingModel()
 custom_command_model = CustomCommandModel()
 
@@ -446,41 +434,6 @@ async def _notify_web_case(target: discord.Member, case: dict, reason: str) -> N
         logger.info('Could not notify member %s about web-created case', target.id)
 
 
-async def _require_ticket_access(user_id: int, guild_id: int) -> tuple[dict, discord.Guild]:
-    user = {'id': user_id}
-    if not await check_user_guild_capability(user_id, guild_id, 'manage_tickets'):
-        raise HTTPException(status_code=403, detail='You do not have permission to manage tickets.')
-    guild = _find_guild(guild_id)
-    if guild is None:
-        raise HTTPException(status_code=404, detail='Server not found.')
-    return user, guild
-
-
-def _cog_for_guild(guild_id: int, name: str):
-    if not bot_instance:
-        return None
-    for candidate in getattr(bot_instance, 'all_bots', [bot_instance]):
-        if candidate.get_guild(guild_id):
-            cog = candidate.get_cog(name)
-            if cog:
-                return cog
-    return None
-
-
-def _validate_ticket_panel_for_guild(guild: discord.Guild, raw: dict) -> dict:
-    panel = normalize_ticket_panel(raw)
-    guild_role_ids = {role.id for role in guild.roles}
-    if set(panel['staff_role_ids']) - guild_role_ids:
-        raise HTTPException(status_code=400, detail='A ticket staff role does not belong to this server.')
-    if panel['discord_category_id']:
-        category = guild.get_channel(panel['discord_category_id'])
-        if not isinstance(category, discord.CategoryChannel):
-            raise HTTPException(status_code=400, detail='The ticket category is not a server category channel.')
-    if panel['inactivity_close_hours'] and (panel['inactivity_close_hours'] <= panel['inactivity_reminder_hours']):
-        raise HTTPException(status_code=400, detail='Inactivity closure must occur after the reminder.')
-    return panel
-
-
 def _session_avatar_url(user: dict) -> str:
     user_id = int(user.get('id') or 0)
     avatar_hash = str(user.get('avatar') or '')
@@ -700,23 +653,6 @@ def provide_scheduler_dependencies() -> SchedulerDependencies:
     )
 
 
-def provide_tickets_dependencies() -> TicketsDependencies:
-    from cogs.tickets import TicketPanelView
-
-    return TicketsDependencies(
-        NO_CACHE_HEADERS=NO_CACHE_HEADERS,
-        _cog_for_guild=_cog_for_guild,
-        _require_ticket_access=_require_ticket_access,
-        _validate_ticket_panel_for_guild=_validate_ticket_panel_for_guild,
-        check_user_guild_capability=check_user_guild_capability,
-        db_manager=db_manager,
-        guild_permission_model=guild_permission_model,
-        ticket_model=ticket_model,
-        ticket_panel_model=ticket_panel_model,
-        create_ticket_panel_view=TicketPanelView,
-    )
-
-
 def provide_trap_channel_dependencies() -> TrapChannelDependencies:
     return TrapChannelDependencies(
         _find_guild=_find_guild,
@@ -742,7 +678,6 @@ def _register_feature_routes():
     from api.routes import music_appearance
     from api.routes import player
     from api.routes import scheduler
-    from api.routes import tickets
     from api.routes import trap_channel
 
     globals().update(user_cache.register_routes(internal_app, provide_user_cache_dependencies))
@@ -756,7 +691,6 @@ def _register_feature_routes():
     globals().update(music_appearance.register_routes(internal_app, provide_music_appearance_dependencies))
     globals().update(player.register_routes(internal_app, provide_player_dependencies))
     globals().update(scheduler.register_routes(internal_app, provide_scheduler_dependencies))
-    globals().update(tickets.register_routes(internal_app, provide_tickets_dependencies))
     globals().update(trap_channel.register_routes(internal_app, provide_trap_channel_dependencies))
 
 

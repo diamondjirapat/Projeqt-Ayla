@@ -8,7 +8,7 @@ This directory contains the Python Discord Bot and FastAPI internal API service 
 - MongoDB database integration and schema models
 - Multi-language localization support (`en`, `th`)
 - Music playback orchestration via NodeLink
-- Moderation, giveaways, leveling, scheduler, and tickets
+- Moderation, giveaways, leveling, and scheduler
 
 ## Project Structure
 - `bot.py` - Main bot entry point and cog loader

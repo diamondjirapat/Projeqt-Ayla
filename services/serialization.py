@@ -47,14 +47,6 @@ def _serialize_api_value(value):
     return value
 
 
-def _serialize_ticket(ticket: dict, reveal_identity: bool) -> dict:
-    serialized = _serialize_api_value(ticket)
-    if ticket.get('anonymous') and not reveal_identity:
-        serialized['member_user_id'] = None
-        serialized['identity_restricted'] = True
-    return serialized
-
-
 def _serialize_custom_command(cmd: Optional[dict]) -> dict:
     if not cmd:
         return {}

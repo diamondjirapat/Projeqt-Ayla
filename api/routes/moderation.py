@@ -388,6 +388,21 @@ def register_routes(
             case.pop('moderator_user_id', None)
         return _serialize_api_value(result)
 
+    @app.get('/internal/moderation/appealable-guilds')
+    async def internal_get_appealable_guilds(user_id: int = Header(..., alias='X-User-Id')):
+        """Servers where the signed-in member can appeal a case; drives the "My Appeals" nav entry."""
+        services = provide()
+        guild_ids = []
+        for guild_id in await services.moderation_case_model.appealable_guild_ids(user_id):
+            if services._find_guild(guild_id) is None:
+                continue
+            module = await services.guild_module_model.get_module(guild_id, 'moderation_casebook')
+            config = normalize_casebook_config(module.get('config', {}) if module else {})
+            if not config['appeals_enabled'] or not await services.guild_module_model.is_enabled(guild_id, 'appeals', default=True):
+                continue
+            guild_ids.append(str(guild_id))
+        return {'guild_ids': guild_ids}
+
     @app.patch('/internal/guild/moderation/cases/{case_id}')
     async def internal_update_moderation_case(
         case_id: int,
@@ -656,6 +671,7 @@ def register_routes(
         'internal_cleanup_case_messages': internal_cleanup_case_messages,
         'internal_get_warning_summary': internal_get_warning_summary,
         'internal_export_moderation_cases': internal_export_moderation_cases,
+        'internal_get_appealable_guilds': internal_get_appealable_guilds,
         'internal_get_moderation_appeals': internal_get_moderation_appeals,
         'internal_submit_moderation_appeal': internal_submit_moderation_appeal,
         'internal_review_moderation_appeal': internal_review_moderation_appeal,

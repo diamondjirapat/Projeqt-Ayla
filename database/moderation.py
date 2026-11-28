@@ -134,6 +134,17 @@ class ModerationCaseModel(BaseModel):
         cases = [case async for case in cursor]
         return {'items': cases, 'page': page, 'limit': limit, 'total': total}
 
+    async def appealable_guild_ids(self, target_user_id: int) -> list[int]:
+        """Servers where this member has an active case they could appeal.
+
+        Notes are private staff records, never shown to or appealable by the member.
+        """
+        guild_ids = await self.collection.distinct(
+            'guild_id',
+            {'target_user_id': int(target_user_id), 'status': 'active', 'action': {'$ne': 'note'}},
+        )
+        return sorted(int(guild_id) for guild_id in guild_ids)
+
     async def update_case(
         self,
         guild_id: int,

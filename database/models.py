@@ -11,8 +11,6 @@ from database.administration import GuildPermissionModel as GuildPermissionModel
 from database.moderation import ModerationCaseModel as ModerationCaseModel
 from database.moderation import ModerationAppealModel as ModerationAppealModel
 from database.moderation import ModerationEvidenceModel as ModerationEvidenceModel
-from database.tickets import TicketPanelModel as TicketPanelModel
-from database.tickets import TicketModel as TicketModel
 from database.custom_commands import CustomCommandModel as CustomCommandModel
 from database.leveling import calculate_level as calculate_level
 from database.leveling import xp_for_level as xp_for_level

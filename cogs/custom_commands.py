@@ -1,4 +1,6 @@
 import logging
+import math
+import random
 import re
 from datetime import datetime, UTC
 from typing import Optional, Dict, Any
@@ -10,6 +12,7 @@ from discord.ext import commands
 from database.models import CustomCommandModel
 from runtime.bots import is_primary_for_guild
 from utils.i18n import i18n
+from utils.custom_commands import CommandCooldowns, assignable_role_problem, command_options
 from utils.prefix_manager import prefix_manager
 
 logger = logging.getLogger(__name__)
@@ -21,6 +24,7 @@ def parse_placeholders(
     guild: Optional[discord.Guild],
     channel: Optional[discord.abc.Messageable],
     args_text: str = '',
+    target: Optional[discord.User | discord.Member] = None,
 ) -> str:
     """Parse placeholder variables inside a custom command response template."""
     if not template:
@@ -56,6 +60,9 @@ def parse_placeholders(
         '{date}': datetime.now(UTC).strftime('%Y-%m-%d'),
         '{time}': datetime.now(UTC).strftime('%H:%M:%S UTC'),
         '{args}': args_text,
+        # The member a role action applied to: the mentioned member, or the author.
+        '{target}': getattr(target or author, 'display_name', (target or author).name),
+        '{target_mention}': (target or author).mention,
     }
 
     for i in range(1, 10):
@@ -74,6 +81,7 @@ class CustomCommands(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
         self.model = CustomCommandModel()
+        self.cooldowns = CommandCooldowns()
 
     @commands.Cog.listener()
     async def on_ready(self):
@@ -86,10 +94,11 @@ class CustomCommands(commands.Cog):
         guild: Optional[discord.Guild],
         channel: Optional[discord.abc.Messageable],
         args_text: str = '',
+        target: Optional[discord.User | discord.Member] = None,
     ) -> discord.Embed:
         """Construct a discord.Embed object from custom command embed_config with placeholder parsing."""
-        title = parse_placeholders(embed_config.get('title', ''), author, guild, channel, args_text)
-        description = parse_placeholders(embed_config.get('description', ''), author, guild, channel, args_text)
+        title = parse_placeholders(embed_config.get('title', ''), author, guild, channel, args_text, target=target)
+        description = parse_placeholders(embed_config.get('description', ''), author, guild, channel, args_text, target=target)
 
         color_val = embed_config.get('color', '#5865F2')
         try:
@@ -156,26 +165,118 @@ class CustomCommands(commands.Cog):
         if self.bot.get_command(command_name):
             return
 
-        cmd = await self.model.get_command(message.guild.id, command_name)
+        cmd = await self.model.get_command_by_trigger(message.guild.id, command_name)
         if not cmd or not cmd.get('enabled', True):
             return
+        await self.run_command(message, cmd, args_text)
 
-        # Increment command trigger count asynchronously
-        await self.model.increment_use_count(message.guild.id, command_name)
-
-        response_text = parse_placeholders(cmd.get('response', ''), message.author, message.guild, message.channel, args_text)
-        is_embed = cmd.get('is_embed', False)
-        embed_config = cmd.get('embed_config', {})
-
+    async def _notice(self, message: discord.Message, key: str, **params) -> None:
+        """Short-lived feedback when a command cannot run for this member."""
         try:
-            if is_embed or (embed_config and any(embed_config.values())):
-                embed = self.build_embed(embed_config, message.author, message.guild, message.channel, args_text)
-                await message.channel.send(content=response_text if response_text else None, embed=embed)
+            text = await i18n.t(message, key, **params)
+            await message.reply(text, delete_after=8, mention_author=False, allowed_mentions=discord.AllowedMentions.none())
+        except discord.HTTPException:
+            pass
+
+    async def run_command(self, message: discord.Message, cmd: Dict[str, Any], args_text: str) -> None:
+        """Apply a command's usage rules, role actions and response."""
+        options = command_options(cmd)
+        guild = message.guild
+        author = message.author
+        name = cmd['name']
+
+        # Commands limited to some channels simply do not exist elsewhere.
+        if options['allowed_channel_ids'] and str(message.channel.id) not in options['allowed_channel_ids']:
+            return
+        if options['required_role_ids']:
+            member_role_ids = {str(role.id) for role in getattr(author, 'roles', [])}
+            if not member_role_ids.intersection(options['required_role_ids']):
+                await self._notice(message, 'custom_commands.missing_role')
+                return
+        remaining = self.cooldowns.remaining(guild.id, name, author.id)
+        if remaining > 0:
+            await self._notice(message, 'custom_commands.on_cooldown', seconds=max(1, math.ceil(remaining)))
+            return
+
+        target = author
+        if any(action['target'] == 'mentioned' for action in options['actions']):
+            mentioned = next((member for member in message.mentions if isinstance(member, discord.Member) and not member.bot), None)
+            if mentioned is None:
+                await self._notice(message, 'custom_commands.mention_required')
+                return
+            # Members cannot point a role command at someone ranked at or above themselves.
+            is_superuser = guild.owner_id == author.id or author.guild_permissions.administrator
+            if mentioned.id != author.id and not is_superuser and mentioned.top_role >= author.top_role:
+                await self._notice(message, 'custom_commands.target_too_high')
+                return
+            target = mentioned
+
+        self.cooldowns.start(guild.id, name, author.id, options['cooldown_seconds'])
+        await self.model.increment_use_count(guild.id, name)
+
+        role_results = await self.apply_role_actions(guild, author, target, options['actions'])
+        if role_results is None:
+            await self._notice(message, 'custom_commands.role_action_failed')
+
+        template = random.choice(options['random_responses']) if options['random_responses'] else cmd.get('response', '')
+        response_text = parse_placeholders(template, author, guild, message.channel, args_text, target=target)
+        embed_config = cmd.get('embed_config', {})
+        embed = None
+        if cmd.get('is_embed', False) or (embed_config and any(embed_config.values())):
+            embed = self.build_embed(embed_config, author, guild, message.channel, args_text, target=target)
+
+        if options['delete_trigger']:
+            try:
+                await message.delete()
+            except discord.HTTPException:
+                pass
+
+        if not response_text and embed is None:
+            return
+        payload = {'content': response_text or None, 'embed': embed}
+        try:
+            if options['response_mode'] == 'dm':
+                try:
+                    await author.send(**payload)
+                except discord.Forbidden:
+                    await message.channel.send(**payload)
+            elif options['response_mode'] == 'reply' and not options['delete_trigger']:
+                await message.reply(mention_author=False, **payload)
             else:
-                if response_text:
-                    await message.channel.send(response_text)
+                await message.channel.send(**payload)
         except Exception as e:
-            logger.error(f"[CustomCommands] Failed to execute trigger '{command_name}' in guild {message.guild.id}: {e}")
+            logger.error(f"[CustomCommands] Failed to execute trigger '{name}' in guild {guild.id}: {e}")
+
+    async def apply_role_actions(
+        self,
+        guild: discord.Guild,
+        author: discord.Member,
+        target: discord.Member,
+        actions: list[Dict[str, Any]],
+    ) -> Optional[list[str]]:
+        """Run add/remove/toggle role actions; None when any could not be applied."""
+        applied: list[str] = []
+        ok = True
+        for action in actions:
+            role = guild.get_role(int(action['role_id']))
+            if assignable_role_problem(role, guild.me) or not guild.me.guild_permissions.manage_roles:
+                ok = False
+                continue
+            has_role = role in target.roles
+            add = action['type'] == 'add_role' or (action['type'] == 'toggle_role' and not has_role)
+            remove = action['type'] == 'remove_role' or (action['type'] == 'toggle_role' and has_role)
+            reason = f'Custom command used by {author} ({author.id})'
+            try:
+                if add and not has_role:
+                    await target.add_roles(role, reason=reason)
+                    applied.append(f'+{role.id}')
+                elif remove and has_role:
+                    await target.remove_roles(role, reason=reason)
+                    applied.append(f'-{role.id}')
+            except discord.HTTPException as e:
+                logger.warning(f'[CustomCommands] Role action on {role.id} in guild {guild.id} failed: {e}')
+                ok = False
+        return applied if ok else None
 
     @commands.hybrid_group(name='customcommand', aliases=['cc', 'customcmd'], invoke_without_command=True)
     async def custom_command_group(self, ctx: commands.Context):
@@ -192,7 +293,7 @@ class CustomCommands(commands.Cog):
         )
         embed.add_field(
             name=await i18n.t(ctx, 'custom_commands.response_variables'),
-            value=('`{user}`, `{author_mention}`, `{server}`, `{channel}`, `{member_count}`, `{date}`, `{time}`, `{args}`, `{avatar}`, `{server_icon}`, `{server_banner}`'),
+            value=('`{user}`, `{author_mention}`, `{target}`, `{target_mention}`, `{server}`, `{channel}`, `{member_count}`, `{date}`, `{time}`, `{args}`, `{avatar}`, `{server_icon}`, `{server_banner}`'),
             inline=False,
         )
         embed.set_footer(text=await i18n.t(ctx, 'custom_commands.dashboard_tip'))
@@ -327,6 +428,8 @@ class CustomCommands(commands.Cog):
             inline=True,
         )
         embed.add_field(name=await i18n.t(ctx, 'custom_commands.times_used'), value=str(cmd.get('use_count', 0)), inline=True)
+        if cmd.get('aliases'):
+            embed.add_field(name=await i18n.t(ctx, 'custom_commands.aliases'), value=', '.join(f'`{alias}`' for alias in cmd['aliases']), inline=True)
         embed.add_field(
             name=await i18n.t(ctx, 'custom_commands.created_by'),
             value=cmd.get('created_by_name') or await i18n.t(ctx, 'general.unknown'),

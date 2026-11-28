@@ -22,6 +22,7 @@ def response_model(schema_name: str, **fields):
 
 
 Success = response_model('Success', success=StrictBool)
+AppealableGuilds = response_model('AppealableGuilds', guild_ids=list[StrictStr])
 Admin = response_model('Admin', is_admin=StrictBool)
 GuildSummary = response_model('GuildSummary', id=req.Id, name=StrictStr, icon=StrictStr)
 GuildList = type('GuildList', (RootModel[list[GuildSummary]],), {})
@@ -43,11 +44,6 @@ GiveawayEntry = response_model('GiveawayEntry', success=StrictBool, entered=Stri
 GiveawayReroll = response_model('GiveawayReroll', success=StrictBool, winners=list[req.Id])
 ScheduleList = response_model('ScheduleList', items=list[dict], can_manage=StrictBool)
 ScheduleSaved = response_model('ScheduleSaved', success=StrictBool, item=dict)
-Tickets = response_model('Tickets', items=list[dict], total=StrictInt)
-TicketDetail = response_model('TicketDetail', ticket=dict, events=list[dict])
-TicketSaved = response_model('TicketSaved', success=StrictBool, ticket=dict)
-PanelSaved = response_model('PanelSaved', success=StrictBool, panel=dict | None)
-PanelPublished = response_model('PanelPublished', success=StrictBool, channel_id=req.Id, message_id=req.Id)
 Paginated = response_model('Paginated', items=list[dict], total=StrictInt, page=StrictInt, limit=StrictInt)
 CaseSaved = response_model('CaseSaved', success=StrictBool, case=dict | None)
 Members = response_model('Members', items=list[dict])
@@ -106,20 +102,16 @@ CONTRACTS = [
     Contract('POST', '/internal/guild/scheduler', ScheduleSaved, req.ScheduleRequest),
     Contract('PATCH', '/internal/guild/scheduler/{item_id}', ScheduleSaved, req.SchedulePatch),
     Contract('DELETE', '/internal/guild/scheduler/{item_id}', Success),
-    Contract('GET', '/internal/guild/tickets', Tickets),
-    Contract('GET', '/internal/guild/tickets/{ticket_id}', TicketDetail),
-    Contract('PATCH', '/internal/guild/tickets/{ticket_id}', TicketSaved, req.TicketRequest),
-    Contract('GET', '/internal/guild/tickets/{ticket_id}/transcript', None),
-    Contract('POST', '/internal/guild/tickets/panels', PanelSaved, req.PanelRequest),
-    Contract('PATCH', '/internal/guild/tickets/panels/{panel_id}', PanelSaved, req.PanelRequest),
-    Contract('DELETE', '/internal/guild/tickets/panels/{panel_id}', Success),
-    Contract('POST', '/internal/guild/tickets/panels/{panel_id}/publish', PanelPublished, req.PublishPanelRequest),
+    Contract('POST', '/internal/guild/scheduler/{item_id}/pause', ScheduleSaved, req.ScheduleItemRequest),
+    Contract('POST', '/internal/guild/scheduler/{item_id}/resume', ScheduleSaved, req.ScheduleItemRequest),
+    Contract('POST', '/internal/guild/scheduler/{item_id}/send-now', ScheduleSaved, req.ScheduleItemRequest),
     Contract('GET', '/internal/guild/moderation/cases', Paginated),
     Contract('POST', '/internal/guild/moderation/cases', CaseSaved, req.ModerationRequest),
     Contract('PATCH', '/internal/guild/moderation/cases/{case_id}', CaseSaved, req.ModerationPatch),
     Contract('POST', '/internal/guild/moderation/cases/{case_id}/cleanup', Success, req.CaseCleanupRequest),
     Contract('GET', '/internal/guild/moderation/cases/export', None),
     Contract('GET', '/internal/guild/moderation/my-cases', Paginated),
+    Contract('GET', '/internal/moderation/appealable-guilds', AppealableGuilds),
     Contract('GET', '/internal/guild/moderation/members', Members),
     Contract('GET', '/internal/guild/moderation/warnings/{target_user_id}', Warnings),
     Contract('POST', '/internal/guild/moderation/evidence/upload', EvidenceSaved),

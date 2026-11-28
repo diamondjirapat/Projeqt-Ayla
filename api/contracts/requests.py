@@ -79,6 +79,15 @@ CommandRequest = request_model(
     is_embed=StrictBool,
     embed_config=dict | None,
     enabled=StrictBool,
+    # Domain rules (limits, role hierarchy, name clashes) live in utils/custom_commands.py.
+    aliases=list[StrictStr],
+    actions=list[dict],
+    required_role_ids=list[Id],
+    allowed_channel_ids=list[Id],
+    cooldown_seconds=Annotated[StrictInt, Field(ge=0, le=86400)],
+    response_mode=Literal['channel', 'reply', 'dm'],
+    delete_trigger=StrictBool,
+    random_responses=list[Text],
 )
 CommandPreviewRequest = request_model(
     'CommandPreviewRequest',
@@ -100,33 +109,34 @@ GiveawayRequest = request_model(
 RerollRequest = request_model('RerollRequest', {'message_id': Id}, winners_count=Annotated[StrictInt, Field(ge=1, le=50)])
 ScheduleFields = {
     'channel_id': Id,
-    'kind': Literal['announcement', 'event'],
-    'content': Annotated[StrictStr, Field(min_length=1, max_length=2000)],
+    'kind': Literal['announcement', 'event', 'action', 'giveaway'],
+    # Required for announcements and events only; database/scheduler_models.py enforces per-kind rules.
+    'content': Annotated[StrictStr, Field(max_length=2000)],
     'title': Annotated[StrictStr, Field(max_length=256)],
     'starts_at': StrictStr,
-    'recurrence': Literal['once', 'daily', 'weekly', 'monthly'],
+    'recurrence': Literal['once', 'daily', 'weekly', 'monthly', 'weekdays', 'interval'],
+    'interval_value': Annotated[StrictInt, Field(ge=1, le=365)],
+    'interval_unit': Literal['hours', 'days', 'weeks'],
+    'timezone': Annotated[StrictStr, Field(max_length=64)],
+    'end_at': StrictStr | None,
+    'max_runs': Annotated[StrictInt, Field(ge=0, le=1000)] | None,
     'event_end_at': StrictStr | None,
     'location': Annotated[StrictStr, Field(max_length=128)],
     'embed': dict,
+    'ping_role_ids': list[Id],
+    'reminders': list[Annotated[StrictInt, Field(ge=1, le=43200)]],
+    'pin_message': StrictBool,
+    'delete_after_minutes': Annotated[StrictInt, Field(ge=0, le=43200)],
+    'action': dict,
+    'giveaway': dict,
 }
 ScheduleRequest = request_model(
     'ScheduleRequest',
-    {'guild_id': Id, **{key: ScheduleFields[key] for key in ('channel_id', 'kind', 'content', 'starts_at')}},
-    **{key: value for key, value in ScheduleFields.items() if key not in ('channel_id', 'kind', 'content', 'starts_at')},
+    {'guild_id': Id, **{key: ScheduleFields[key] for key in ('channel_id', 'kind', 'starts_at')}},
+    **{key: value for key, value in ScheduleFields.items() if key not in ('channel_id', 'kind', 'starts_at')},
 )
 SchedulePatch = request_model('SchedulePatch', {'guild_id': Id}, **ScheduleFields)
-PanelRequest = request_model('PanelRequest', {'guild_id': Id}, panel=dict)
-PublishPanelRequest = request_model('PublishPanelRequest', {'guild_id': Id, 'channel_id': Id})
-TicketRequest = request_model(
-    'TicketRequest',
-    {'guild_id': Id},
-    action=Literal['update', 'close', 'reopen', 'delete', 'note'],
-    note=Text,
-    priority=Literal['low', 'normal', 'high', 'urgent'],
-    category_name=Name,
-    assigned_staff_id=Id,
-    name=Name,
-)
+ScheduleItemRequest = request_model('ScheduleItemRequest', {'guild_id': Id})
 ModerationRequest = request_model(
     'ModerationRequest',
     {'guild_id': Id, 'target_user_id': Id, 'action': Literal['warn', 'note', 'timeout', 'kick', 'ban', 'unban']},

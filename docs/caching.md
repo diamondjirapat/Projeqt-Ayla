@@ -27,7 +27,7 @@ are observed on TTL expiry.
   corrections invalidate all local ranking caches. Rankings may therefore lag
   routine XP awards or external writes by the cache TTL.
 - Prefixes and locales expire after five minutes. Profile, artwork, attachment
-  URL, ticket-miss, and missing-member caches retain their existing TTLs and
+  URL and missing-member caches retain their existing TTLs and
   size limits. Permission-bearing member objects are not retained.
 
 In-flight reads that predate an invalidation can finish for their existing

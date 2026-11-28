@@ -7,6 +7,8 @@ from api.dependencies.custom_commands import CustomCommandsDependencies
 from api.dependencies.validation import validate_dependencies
 from datetime import UTC, datetime
 from services.serialization import _serialize_custom_command
+from utils.custom_commands import conflicting_names, normalize_command_options, validate_options_for_guild
+from utils.role_delegation import resolve_editor
 from utils.web_validation import parse_integer as _parse_integer
 import re
 
@@ -16,6 +18,34 @@ def register_routes(
     provide: Callable[[], CustomCommandsDependencies],
 ) -> dict[str, Callable[..., Any]]:
     validate_dependencies(provide(), CustomCommandsDependencies)
+
+    async def _validated_options(services: CustomCommandsDependencies, guild_id: int, user_id: int, data: dict, *, name: str, partial: bool) -> dict:
+        """Parse aliases, role actions, usage rules and response options; 400 on anything unsafe."""
+        try:
+            options = normalize_command_options(data, partial=partial)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if 'aliases' in options:
+            bot = services.bot_instance
+            built_in = [alias for alias in options['aliases'] if bot and bot.get_command(alias)]
+            if built_in:
+                raise HTTPException(status_code=400, detail=f"Alias '{built_in[0]}' conflicts with a built-in bot command.")
+            if name in options['aliases']:
+                raise HTTPException(status_code=400, detail='An alias cannot repeat the command name.')
+            existing = await services.custom_command_model.get_guild_commands(guild_id)
+            taken = conflicting_names(options['aliases'], existing, ignore_name=name)
+            if taken:
+                raise HTTPException(status_code=400, detail=f"'{taken[0]}' is already used by another custom command.")
+        if any(options.get(field) for field in ('actions', 'required_role_ids', 'allowed_channel_ids')):
+            guild = services._find_guild(guild_id)
+            if guild is None:
+                raise HTTPException(status_code=404, detail='Server not found.')
+            editor = await resolve_editor(guild, user_id)
+            try:
+                validate_options_for_guild(options, guild, editor)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return options
 
     @app.get('/internal/guild/custom-commands')
     async def internal_get_custom_commands(
@@ -79,6 +109,8 @@ def register_routes(
                 '{date}': datetime.now(UTC).strftime('%Y-%m-%d'),
                 '{time}': datetime.now(UTC).strftime('%H:%M:%S UTC'),
                 '{args}': args_text,
+                '{target}': author_name,
+                '{target_mention}': f'@{author_name}',
             }
             for i in range(1, 10):
                 placeholders[f'{{arg{i}}}'] = args_list[i - 1] if i - 1 < len(args_list) else ''
@@ -145,6 +177,9 @@ def register_routes(
         existing = await services.custom_command_model.get_command(guild_id, name)
         if existing:
             raise HTTPException(status_code=400, detail=f"Custom command '{name}' already exists.")
+        if conflicting_names([name], await services.custom_command_model.get_guild_commands(guild_id)):
+            raise HTTPException(status_code=400, detail=f"'{name}' is already an alias of another custom command.")
+        options = await _validated_options(services, guild_id, user_id, data, name=name, partial=False)
 
         max_commands = await services.guild_model.get_max_custom_commands(guild_id)
         guild_cmds = await services.custom_command_model.get_guild_commands(guild_id)
@@ -164,6 +199,7 @@ def register_routes(
             created_by=int(user_id),
             created_by_name=str(user_id),
             enabled=bool(data.get('enabled', True)),
+            options=options,
         )
         if not created:
             raise HTTPException(status_code=500, detail='Failed to create custom command.')
@@ -205,6 +241,8 @@ def register_routes(
             'is_embed': bool(data.get('is_embed', False)),
             'embed_config': data.get('embed_config') or {},
             'enabled': bool(data.get('enabled', True)),
+            # Options are only replaced when sent, so older clients cannot wipe them.
+            **await _validated_options(services, guild_id, user_id, data, name=name, partial=True),
         }
 
         await services.custom_command_model.update_command(guild_id, name, update_data)

@@ -11,7 +11,6 @@ CAPABILITIES = frozenset(
         'view_private_logs',
         'manage_moderation',
         'review_appeals',
-        'manage_tickets',
         'export_data',
     }
 )
@@ -22,7 +21,6 @@ _NATIVE_PERMISSIONS: dict[str, tuple[str, ...]] = {
     'view_private_logs': ('view_audit_log',),
     'manage_moderation': ('moderate_members', 'kick_members', 'ban_members'),
     'review_appeals': ('manage_guild',),
-    'manage_tickets': ('manage_channels',),
     'export_data': ('manage_guild',),
 }
 

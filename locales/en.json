@@ -984,14 +984,6 @@
     "giveaway_prize": "The prize or item being given away",
     "giveaway_message_id": "Message ID of the giveaway to manage",
     "giveaway_title": "Optional custom title for the giveaway",
-    "ticket_panel_description": "Publish a basic persistent ticket panel",
-    "ticket_priority_description": "Set this ticket priority",
-    "ticket_transfer_description": "Transfer this ticket to another staff member",
-    "ticket_rename_description": "Rename this ticket channel",
-    "ticket_add_member_description": "Add a member to this ticket",
-    "ticket_remove_member_description": "Remove a member from this ticket",
-    "ticket_note_description": "Add a private staff note",
-    "ticket_delete_description": "Delete a closed ticket channel and retain its transcript",
     "filter_tremolo_desc": "Add tremolo effect",
     "filter_tremolo_freq": "Tremolo frequency in Hz (1-20, default 4)",
     "filter_vibrato_desc": "Add vibrato effect",
@@ -1072,7 +1064,8 @@
     "defaults": {
       "announcement_title": "📢 Announcement",
       "event_name": "Community Event"
-    }
+    },
+    "reminder": "⏰ **{title}** starts <t:{timestamp}:R> (<t:{timestamp}:F>)"
   },
   "custom_commands": {
     "menu_title": "✨ Custom Commands",
@@ -1112,7 +1105,13 @@
     "description": "Description",
     "response_template": "Response Template",
     "toggled": "Custom command `{name}` is now **{status}**.",
-    "toggle_failed": "❌ Could not change the command status."
+    "toggle_failed": "❌ Could not change the command status.",
+    "missing_role": "You don't have a role that can use this command.",
+    "on_cooldown": "Slow down! You can use this command again in {seconds}s.",
+    "mention_required": "Mention the member this command should apply to.",
+    "target_too_high": "You can only use this command on members ranked below you.",
+    "role_action_failed": "I couldn't update every role. Ask an admin to check the bot's role position and Manage Roles permission.",
+    "aliases": "Aliases"
   },
   "help_descriptions": {
     "ping": "Check bot latency (WebSocket and API)",
@@ -1499,54 +1498,5 @@
       "card_title": "GOODBYE",
       "card_message": "{server} now has {member_count} members"
     }
-  },
-  "tickets": {
-    "defaults": {
-      "title": "Support tickets",
-      "description": "Open a private ticket with the team.",
-      "button_label": "Open ticket",
-      "category_name": "Support",
-      "subject_label": "Subject",
-      "details_label": "Details",
-      "evidence_label": "Optional evidence"
-    },
-    "button_claim": "Claim",
-    "button_close": "Close",
-    "button_reopen": "Reopen",
-    "service_unavailable": "The ticket service is unavailable.",
-    "server_only": "Tickets can only be opened in a server.",
-    "module_disabled": "The ticket module is disabled.",
-    "panel_inactive": "This ticket panel is no longer active.",
-    "invalid_rating": "This rating request is invalid.",
-    "already_rated": "This ticket was already rated or does not belong to you.",
-    "rating_thanks": "Thank you for rating this ticket {rating}/5.",
-    "channel_topic": "Ayla managed support ticket",
-    "embed_title": "Ticket #{ticket_number} · {category}",
-    "embed_desc_normal": "A staff member will respond here.",
-    "embed_desc_anon": "Anonymous report received.",
-    "field_member": "Member",
-    "field_evidence": "Evidence",
-    "anon_submitted": "Your anonymous report was submitted as ticket #{ticket_number}. Your identity is restricted.",
-    "ticket_ready": "Your ticket is ready: {channel}",
-    "not_ticket_channel": "This channel is not an Ayla ticket.",
-    "no_permission": "You do not have permission to manage tickets.",
-    "claimed_by": "{staff} claimed this ticket.",
-    "already_closed": "This ticket is already closed.",
-    "only_closed_reopen": "Only closed tickets can be reopened.",
-    "reopened_msg": "Ticket #{ticket_number} reopened.",
-    "closed_msg": "Ticket #{ticket_number} closed. The transcript is available to authorized staff.",
-    "no_reason": "No reason provided",
-    "rating_prompt": "How was your support experience for ticket #{ticket_number}?",
-    "panel_published": "Ticket panel published in {channel}.",
-    "invalid_assignee": "The assignee must be a ticket staff member.",
-    "channel_renamed": "Ticket channel renamed.",
-    "note_saved": "Private note saved. It is only visible in the staff dashboard.",
-    "only_staff_delete": "Only authorized staff can delete a closed ticket.",
-    "deleting_channel": "Deleting this channel; the protected transcript remains available.",
-    "ticket_updated": "Ticket updated.",
-    "member_access_updated": "Ticket member access updated.",
-    "inactivity_reminder": "This ticket is inactive and will close automatically if there is no response.",
-    "max_open_reached": "You already have the maximum number of open tickets for this category.",
-    "cooldown_active": "Please wait before opening another ticket in this category."
   }
 }

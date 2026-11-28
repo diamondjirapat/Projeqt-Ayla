@@ -71,6 +71,23 @@
       "title": "AppealSaved",
       "type": "object"
     },
+    "AppealableGuilds": {
+      "additionalProperties": true,
+      "properties": {
+        "guild_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Guild Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "guild_ids"
+      ],
+      "title": "AppealableGuilds",
+      "type": "object"
+    },
     "AutoplaySynced": {
       "additionalProperties": true,
       "properties": {
@@ -358,6 +375,90 @@
           "default": null,
           "title": "Enabled",
           "type": "boolean"
+        },
+        "aliases": {
+          "default": null,
+          "items": {
+            "type": "string"
+          },
+          "title": "Aliases",
+          "type": "array"
+        },
+        "actions": {
+          "default": null,
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Actions",
+          "type": "array"
+        },
+        "required_role_ids": {
+          "default": null,
+          "items": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{0,18}$",
+                "type": "string"
+              },
+              {
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer"
+              }
+            ]
+          },
+          "title": "Required Role Ids",
+          "type": "array"
+        },
+        "allowed_channel_ids": {
+          "default": null,
+          "items": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{0,18}$",
+                "type": "string"
+              },
+              {
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer"
+              }
+            ]
+          },
+          "title": "Allowed Channel Ids",
+          "type": "array"
+        },
+        "cooldown_seconds": {
+          "default": null,
+          "maximum": 86400,
+          "minimum": 0,
+          "title": "Cooldown Seconds",
+          "type": "integer"
+        },
+        "response_mode": {
+          "default": null,
+          "enum": [
+            "channel",
+            "reply",
+            "dm"
+          ],
+          "title": "Response Mode",
+          "type": "string"
+        },
+        "delete_trigger": {
+          "default": null,
+          "title": "Delete Trigger",
+          "type": "boolean"
+        },
+        "random_responses": {
+          "default": null,
+          "items": {
+            "maxLength": 4000,
+            "type": "string"
+          },
+          "title": "Random Responses",
+          "type": "array"
         }
       },
       "required": [
@@ -1831,107 +1932,6 @@
       "title": "Paginated",
       "type": "object"
     },
-    "PanelPublished": {
-      "additionalProperties": true,
-      "properties": {
-        "success": {
-          "title": "Success",
-          "type": "boolean"
-        },
-        "channel_id": {
-          "anyOf": [
-            {
-              "pattern": "^[1-9][0-9]{0,18}$",
-              "type": "string"
-            },
-            {
-              "maximum": 9007199254740991,
-              "minimum": 1,
-              "type": "integer"
-            }
-          ],
-          "title": "Channel Id"
-        },
-        "message_id": {
-          "anyOf": [
-            {
-              "pattern": "^[1-9][0-9]{0,18}$",
-              "type": "string"
-            },
-            {
-              "maximum": 9007199254740991,
-              "minimum": 1,
-              "type": "integer"
-            }
-          ],
-          "title": "Message Id"
-        }
-      },
-      "required": [
-        "success",
-        "channel_id",
-        "message_id"
-      ],
-      "title": "PanelPublished",
-      "type": "object"
-    },
-    "PanelRequest": {
-      "additionalProperties": false,
-      "properties": {
-        "guild_id": {
-          "anyOf": [
-            {
-              "pattern": "^[1-9][0-9]{0,18}$",
-              "type": "string"
-            },
-            {
-              "maximum": 9007199254740991,
-              "minimum": 1,
-              "type": "integer"
-            }
-          ],
-          "title": "Guild Id"
-        },
-        "panel": {
-          "additionalProperties": true,
-          "default": null,
-          "title": "Panel",
-          "type": "object"
-        }
-      },
-      "required": [
-        "guild_id"
-      ],
-      "title": "PanelRequest",
-      "type": "object"
-    },
-    "PanelSaved": {
-      "additionalProperties": true,
-      "properties": {
-        "success": {
-          "title": "Success",
-          "type": "boolean"
-        },
-        "panel": {
-          "anyOf": [
-            {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Panel"
-        }
-      },
-      "required": [
-        "success",
-        "panel"
-      ],
-      "title": "PanelSaved",
-      "type": "object"
-    },
     "Permissions": {
       "additionalProperties": true,
       "properties": {
@@ -2270,45 +2270,6 @@
       "title": "PlaylistTrackRequest",
       "type": "object"
     },
-    "PublishPanelRequest": {
-      "additionalProperties": false,
-      "properties": {
-        "guild_id": {
-          "anyOf": [
-            {
-              "pattern": "^[1-9][0-9]{0,18}$",
-              "type": "string"
-            },
-            {
-              "maximum": 9007199254740991,
-              "minimum": 1,
-              "type": "integer"
-            }
-          ],
-          "title": "Guild Id"
-        },
-        "channel_id": {
-          "anyOf": [
-            {
-              "pattern": "^[1-9][0-9]{0,18}$",
-              "type": "string"
-            },
-            {
-              "maximum": 9007199254740991,
-              "minimum": 1,
-              "type": "integer"
-            }
-          ],
-          "title": "Channel Id"
-        }
-      },
-      "required": [
-        "guild_id",
-        "channel_id"
-      ],
-      "title": "PublishPanelRequest",
-      "type": "object"
-    },
     "ReactionRoleMessage": {
       "additionalProperties": true,
       "properties": {
@@ -2456,6 +2417,30 @@
       "title": "ReviewAppealRequest",
       "type": "object"
     },
+    "ScheduleItemRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "guild_id": {
+          "anyOf": [
+            {
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "type": "string"
+            },
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          ],
+          "title": "Guild Id"
+        }
+      },
+      "required": [
+        "guild_id"
+      ],
+      "title": "ScheduleItemRequest",
+      "type": "object"
+    },
     "ScheduleList": {
       "additionalProperties": true,
       "properties": {
@@ -2515,7 +2500,9 @@
           "default": null,
           "enum": [
             "announcement",
-            "event"
+            "event",
+            "action",
+            "giveaway"
           ],
           "title": "Kind",
           "type": "string"
@@ -2523,7 +2510,6 @@
         "content": {
           "default": null,
           "maxLength": 2000,
-          "minLength": 1,
           "title": "Content",
           "type": "string"
         },
@@ -2544,10 +2530,61 @@
             "once",
             "daily",
             "weekly",
-            "monthly"
+            "monthly",
+            "weekdays",
+            "interval"
           ],
           "title": "Recurrence",
           "type": "string"
+        },
+        "interval_value": {
+          "default": null,
+          "maximum": 365,
+          "minimum": 1,
+          "title": "Interval Value",
+          "type": "integer"
+        },
+        "interval_unit": {
+          "default": null,
+          "enum": [
+            "hours",
+            "days",
+            "weeks"
+          ],
+          "title": "Interval Unit",
+          "type": "string"
+        },
+        "timezone": {
+          "default": null,
+          "maxLength": 64,
+          "title": "Timezone",
+          "type": "string"
+        },
+        "end_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End At"
+        },
+        "max_runs": {
+          "anyOf": [
+            {
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Runs"
         },
         "event_end_at": {
           "anyOf": [
@@ -2571,6 +2608,58 @@
           "additionalProperties": true,
           "default": null,
           "title": "Embed",
+          "type": "object"
+        },
+        "ping_role_ids": {
+          "default": null,
+          "items": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{0,18}$",
+                "type": "string"
+              },
+              {
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer"
+              }
+            ]
+          },
+          "title": "Ping Role Ids",
+          "type": "array"
+        },
+        "reminders": {
+          "default": null,
+          "items": {
+            "maximum": 43200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "title": "Reminders",
+          "type": "array"
+        },
+        "pin_message": {
+          "default": null,
+          "title": "Pin Message",
+          "type": "boolean"
+        },
+        "delete_after_minutes": {
+          "default": null,
+          "maximum": 43200,
+          "minimum": 0,
+          "title": "Delete After Minutes",
+          "type": "integer"
+        },
+        "action": {
+          "additionalProperties": true,
+          "default": null,
+          "title": "Action",
+          "type": "object"
+        },
+        "giveaway": {
+          "additionalProperties": true,
+          "default": null,
+          "title": "Giveaway",
           "type": "object"
         }
       },
@@ -2614,19 +2703,21 @@
         "kind": {
           "enum": [
             "announcement",
-            "event"
+            "event",
+            "action",
+            "giveaway"
           ],
           "title": "Kind",
           "type": "string"
         },
-        "content": {
-          "maxLength": 2000,
-          "minLength": 1,
-          "title": "Content",
-          "type": "string"
-        },
         "starts_at": {
           "title": "Starts At",
+          "type": "string"
+        },
+        "content": {
+          "default": null,
+          "maxLength": 2000,
+          "title": "Content",
           "type": "string"
         },
         "title": {
@@ -2641,10 +2732,61 @@
             "once",
             "daily",
             "weekly",
-            "monthly"
+            "monthly",
+            "weekdays",
+            "interval"
           ],
           "title": "Recurrence",
           "type": "string"
+        },
+        "interval_value": {
+          "default": null,
+          "maximum": 365,
+          "minimum": 1,
+          "title": "Interval Value",
+          "type": "integer"
+        },
+        "interval_unit": {
+          "default": null,
+          "enum": [
+            "hours",
+            "days",
+            "weeks"
+          ],
+          "title": "Interval Unit",
+          "type": "string"
+        },
+        "timezone": {
+          "default": null,
+          "maxLength": 64,
+          "title": "Timezone",
+          "type": "string"
+        },
+        "end_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End At"
+        },
+        "max_runs": {
+          "anyOf": [
+            {
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Runs"
         },
         "event_end_at": {
           "anyOf": [
@@ -2669,13 +2811,64 @@
           "default": null,
           "title": "Embed",
           "type": "object"
+        },
+        "ping_role_ids": {
+          "default": null,
+          "items": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{0,18}$",
+                "type": "string"
+              },
+              {
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer"
+              }
+            ]
+          },
+          "title": "Ping Role Ids",
+          "type": "array"
+        },
+        "reminders": {
+          "default": null,
+          "items": {
+            "maximum": 43200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "title": "Reminders",
+          "type": "array"
+        },
+        "pin_message": {
+          "default": null,
+          "title": "Pin Message",
+          "type": "boolean"
+        },
+        "delete_after_minutes": {
+          "default": null,
+          "maximum": 43200,
+          "minimum": 0,
+          "title": "Delete After Minutes",
+          "type": "integer"
+        },
+        "action": {
+          "additionalProperties": true,
+          "default": null,
+          "title": "Action",
+          "type": "object"
+        },
+        "giveaway": {
+          "additionalProperties": true,
+          "default": null,
+          "title": "Giveaway",
+          "type": "object"
         }
       },
       "required": [
         "guild_id",
         "channel_id",
         "kind",
-        "content",
         "starts_at"
       ],
       "title": "ScheduleRequest",
@@ -2905,157 +3098,6 @@
         }
       },
       "title": "SyncAutoplayRequest",
-      "type": "object"
-    },
-    "TicketDetail": {
-      "additionalProperties": true,
-      "properties": {
-        "ticket": {
-          "additionalProperties": true,
-          "title": "Ticket",
-          "type": "object"
-        },
-        "events": {
-          "items": {
-            "additionalProperties": true,
-            "type": "object"
-          },
-          "title": "Events",
-          "type": "array"
-        }
-      },
-      "required": [
-        "ticket",
-        "events"
-      ],
-      "title": "TicketDetail",
-      "type": "object"
-    },
-    "TicketRequest": {
-      "additionalProperties": false,
-      "properties": {
-        "guild_id": {
-          "anyOf": [
-            {
-              "pattern": "^[1-9][0-9]{0,18}$",
-              "type": "string"
-            },
-            {
-              "maximum": 9007199254740991,
-              "minimum": 1,
-              "type": "integer"
-            }
-          ],
-          "title": "Guild Id"
-        },
-        "action": {
-          "default": null,
-          "enum": [
-            "update",
-            "close",
-            "reopen",
-            "delete",
-            "note"
-          ],
-          "title": "Action",
-          "type": "string"
-        },
-        "note": {
-          "default": null,
-          "maxLength": 4000,
-          "title": "Note",
-          "type": "string"
-        },
-        "priority": {
-          "default": null,
-          "enum": [
-            "low",
-            "normal",
-            "high",
-            "urgent"
-          ],
-          "title": "Priority",
-          "type": "string"
-        },
-        "category_name": {
-          "default": null,
-          "maxLength": 100,
-          "minLength": 1,
-          "pattern": "\\S",
-          "title": "Category Name",
-          "type": "string"
-        },
-        "assigned_staff_id": {
-          "anyOf": [
-            {
-              "pattern": "^[1-9][0-9]{0,18}$",
-              "type": "string"
-            },
-            {
-              "maximum": 9007199254740991,
-              "minimum": 1,
-              "type": "integer"
-            }
-          ],
-          "default": null,
-          "title": "Assigned Staff Id"
-        },
-        "name": {
-          "default": null,
-          "maxLength": 100,
-          "minLength": 1,
-          "pattern": "\\S",
-          "title": "Name",
-          "type": "string"
-        }
-      },
-      "required": [
-        "guild_id"
-      ],
-      "title": "TicketRequest",
-      "type": "object"
-    },
-    "TicketSaved": {
-      "additionalProperties": true,
-      "properties": {
-        "success": {
-          "title": "Success",
-          "type": "boolean"
-        },
-        "ticket": {
-          "additionalProperties": true,
-          "title": "Ticket",
-          "type": "object"
-        }
-      },
-      "required": [
-        "success",
-        "ticket"
-      ],
-      "title": "TicketSaved",
-      "type": "object"
-    },
-    "Tickets": {
-      "additionalProperties": true,
-      "properties": {
-        "items": {
-          "items": {
-            "additionalProperties": true,
-            "type": "object"
-          },
-          "title": "Items",
-          "type": "array"
-        },
-        "total": {
-          "title": "Total",
-          "type": "integer"
-        }
-      },
-      "required": [
-        "items",
-        "total"
-      ],
-      "title": "Tickets",
       "type": "object"
     },
     "Track": {
@@ -3467,52 +3509,22 @@
       "response": "Success"
     },
     {
-      "method": "GET",
-      "path": "/internal/guild/tickets",
-      "request": null,
-      "response": "Tickets"
-    },
-    {
-      "method": "GET",
-      "path": "/internal/guild/tickets/{ticket_id}",
-      "request": null,
-      "response": "TicketDetail"
-    },
-    {
-      "method": "PATCH",
-      "path": "/internal/guild/tickets/{ticket_id}",
-      "request": "TicketRequest",
-      "response": "TicketSaved"
-    },
-    {
-      "method": "GET",
-      "path": "/internal/guild/tickets/{ticket_id}/transcript",
-      "request": null,
-      "response": null
+      "method": "POST",
+      "path": "/internal/guild/scheduler/{item_id}/pause",
+      "request": "ScheduleItemRequest",
+      "response": "ScheduleSaved"
     },
     {
       "method": "POST",
-      "path": "/internal/guild/tickets/panels",
-      "request": "PanelRequest",
-      "response": "PanelSaved"
-    },
-    {
-      "method": "PATCH",
-      "path": "/internal/guild/tickets/panels/{panel_id}",
-      "request": "PanelRequest",
-      "response": "PanelSaved"
-    },
-    {
-      "method": "DELETE",
-      "path": "/internal/guild/tickets/panels/{panel_id}",
-      "request": null,
-      "response": "Success"
+      "path": "/internal/guild/scheduler/{item_id}/resume",
+      "request": "ScheduleItemRequest",
+      "response": "ScheduleSaved"
     },
     {
       "method": "POST",
-      "path": "/internal/guild/tickets/panels/{panel_id}/publish",
-      "request": "PublishPanelRequest",
-      "response": "PanelPublished"
+      "path": "/internal/guild/scheduler/{item_id}/send-now",
+      "request": "ScheduleItemRequest",
+      "response": "ScheduleSaved"
     },
     {
       "method": "GET",
@@ -3549,6 +3561,12 @@
       "path": "/internal/guild/moderation/my-cases",
       "request": null,
       "response": "Paginated"
+    },
+    {
+      "method": "GET",
+      "path": "/internal/moderation/appealable-guilds",
+      "request": null,
+      "response": "AppealableGuilds"
     },
     {
       "method": "GET",
